@@ -34,10 +34,10 @@
     },
     "lb": {
       "$b": {
-        ".read": "$b.matches(/^[a-z0-9]{1,32}_[1-5]$/)",
+        ".read": "$b.matches(/^[a-z0-9]{1,32}_[1-5][cv]?$/)",
         "$k": {
-          ".write": "$b.matches(/^[a-z0-9]{1,32}_[1-5]$/) && $k.matches(/^[0-9a-f]{24}$/) && newData.exists() && (!data.exists() || newData.child('t').val() < data.child('t').val())",
-          ".validate": "newData.hasChildren(['nm', 't']) && newData.child('nm').isString() && newData.child('nm').val().length <= 8 && newData.child('t').isNumber() && newData.child('t').val() > 0"
+          ".write": "$b.matches(/^[a-z0-9]{1,32}_[1-5][cv]?$/) && $k.matches(/^[0-9a-f]{24}$/) && newData.exists() && (!data.exists() || newData.child('t').val() < data.child('t').val())",
+          ".validate": "newData.hasChildren(['nm', 't']) && newData.child('nm').isString() && newData.child('nm').val().length <= 40 && newData.child('t').isNumber() && newData.child('t').val() > 0"
         }
       }
     },

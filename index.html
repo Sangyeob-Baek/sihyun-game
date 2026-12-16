@@ -60,7 +60,7 @@ h2{font-size:22px;font-weight:400;margin:24px 0 10px}
 #toast{position:fixed;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 58px);transform:translateX(-50%);background:rgba(6,12,18,.88);padding:8px 16px;border-radius:14px;font-size:18px;opacity:0;transition:opacity .25s;pointer-events:none;width:max-content;max-width:90vw;text-align:center;z-index:3}
 #toast.show{opacity:1}
 .over{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,12,18,.88);padding:16px;overflow:auto;z-index:5}
-.rank{list-style:none;padding:0;margin:10px 0 0;text-align:left}.rank li{display:flex;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:10px;background:#0b161d;margin-top:6px}.rank li.me{background:var(--acc);color:#2b1d00;font-weight:700}
+.rank{list-style:none;padding:0;margin:10px 0 0;text-align:left}.rank li{display:flex;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:10px;background:#0b161d;margin-top:6px}.rank li span:first-child{overflow-wrap:anywhere}.rank li.me{background:var(--acc);color:#2b1d00;font-weight:700}
 .box2{background:var(--card);border-radius:22px;padding:18px;max-width:560px;width:100%}
 .c{text-align:center}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
@@ -188,7 +188,7 @@ button:disabled{opacity:.4}
   <div id="toast"></div>
 </section>
 
-<div id="lbd" class="over" hidden><div class="box2"><h1>순위</h1><select id="lbdMap" aria-label="맵 고르기"></select><div class="stars" id="lbdDif" style="margin:10px 0 0"></div><ol id="lbdList" class="rank"></ol><p class="note" id="lbdMsg"></p><div class="row"><button id="lbdX">닫기</button></div></div></div>
+<div id="lbd" class="over" hidden><div class="box2"><h1>순위</h1><div class="seg" style="margin-bottom:10px"><button class="sel" id="lbdS">혼자</button><button id="lbdC">협동</button><button id="lbdV">대결</button></div><select id="lbdMap" aria-label="맵 고르기"></select><div class="stars" id="lbdDif" style="margin:10px 0 0"></div><ol id="lbdList" class="rank"></ol><p class="note" id="lbdMsg"></p><div class="row"><button id="lbdX">닫기</button></div></div></div>
 <div id="end" class="over" hidden><div class="box2 c"><h1 id="endT"></h1><p id="endP"></p><ol id="endRank" class="rank"></ol><div class="row"><button class="y" id="again">다시 하기</button><button id="back">메뉴로</button></div></div></div>
 
 <div id="monp" class="over" hidden><div class="box2">
@@ -398,6 +398,10 @@ function fbStore(F){const r=p=>F.ref(F.db,p);return{
   collection:p=>({get:async()=>{const v=(await wait(F.get(r(p)),6000)).val()||{};return{docs:Object.values(v).map(x=>({data:()=>x}))}}}),
   doc:p=>({get:async()=>(await wait(F.get(r(p)),6000)).val(),set:v=>wait(F.set(r(p),v),6000),delete:()=>wait(F.remove(r(p)),6000)}),
   watch:(p,cb)=>F.onValue(r(p),s=>cb(s.val()))}}
+function mockDb(){const K='tf-mock-db',rd=()=>{try{return JSON.parse(localStorage.getItem(K)||'{}')}catch(e){return{}}},seg=p=>p.split('/').filter(Boolean);
+  const get=p=>seg(p).reduce((o,k)=>o&&typeof o==='object'?o[k]:undefined,rd())??null;
+  const put=(p,v)=>{const d=rd(),ks=seg(p);let o=d;ks.slice(0,-1).forEach(k=>{if(!o[k]||typeof o[k]!=='object')o[k]={};o=o[k]});if(v==null)delete o[ks.at(-1)];else o[ks.at(-1)]=JSON.parse(JSON.stringify(v));localStorage.setItem(K,JSON.stringify(d))};
+  return{collection:p=>({get:async()=>({docs:Object.values(get(p)||{}).map(x=>({data:()=>x}))})}),doc:p=>({get:async()=>get(p),set:async v=>put(p,v),delete:async()=>put(p,null)}),watch:(p,cb)=>cb(get(p))}}
 /* rooms/<code>/peers/<id>: same presence()/peers() shape as before; only changed keys are sent */
 function fbRoom(F){const me=Math.random().toString(36).slice(2,10),mine={};let code='',sent={},peers={},off=null,od=null,lastT=0,skew=0;
   F.onValue(F.ref(F.db,'.info/serverTimeOffset'),s=>skew=+s.val()||0);
@@ -551,7 +555,8 @@ function render(){
     c.fillStyle='rgba(255,255,255,.45)';c.beginPath();c.arc((joy.ox+jx*s)*dpr,(joy.oy+jy*s)*dpr,20*dpr,0,7);c.fill()}
 }
 function end(win,m){G.scr='end';$('endRank').textContent='';joy=null;$('end').hidden=false;$('again').hidden=G.from==='net';G.toastT=0;$('toast').classList.remove('show');
-  if(G.from==='net'){showRes(m);$('back').textContent='방으로';return}
+  if(G.from==='net'){showRes(m);$('back').textContent='방으로';const id=L.id,d=G.dif,md=G.mode==='vs'?'v':'c',gid=NET.gid;
+    if(m&&m.w&&LB.ok(id))setTimeout(()=>LB.top(id,d,md).then(r=>{if(r&&G.scr==='end'&&NET.gid===gid)rankList($('endRank'),r,5)}).catch(()=>{}),1500);return}
   if(win){sfx('win');const k=`${L.id||'x'}_${G.dif}`,best=+ME.best[k]||0,nb=!best||P.et<best;if(nb){ME.best[k]=P.et;saveMe()}
     if(G.from!=='edit'&&LB.ok(L.id)){const id=L.id,d=G.dif;(nb?LB.put(id,d,P.et):Promise.resolve()).then(()=>LB.top(id,d)).then(r=>{if(r&&G.scr==='end')rankList($('endRank'),r,5)}).catch(()=>{})}
     $('endT').textContent='탈출 성공!';$('endP').textContent=`${P.et}초 만에 탈출했어요 (${DIF[G.dif].n} ${'★'.repeat(G.dif)})`+(nb?'\n새 기록!':`\n최고 기록 ${best}초`)}
@@ -765,14 +770,14 @@ let room=null,roomTried=false;
 const R=new Map();
 const NET={on:false,host:false,code:'',st:'lobby',gid:'',mode:'coop',dif:2,tm:'r',map:null,maps:[],tg:null,res:null,myGot:new Set(),pt:0,lt:0,miss:0,sig:''};
 const r2=v=>Math.round(v*100)/100;
-const KEYS=['g','nm','hr','tm','host','st','gid','md','df','map','mn','tg','res','x','y','dx','dy','hid','iv','out','esc','et','kf','got'];
+const KEYS=['g','k','nm','hr','tm','host','st','gid','md','df','map','mn','tg','res','x','y','dx','dy','hid','iv','out','esc','et','kf','got'];
 const others=()=>room?room.peers().filter(p=>!p.sameTab&&p.presence&&typeof p.presence.g==='string'):[];
 const mates=()=>others().filter(p=>p.presence.g===NET.code);
 const hostPeer=()=>mates().find(p=>p.presence.host===1);
 const tmOk=t=>t==='b'?'b':'r';
 const newTG=()=>({c:{g:new Set(),k:false},r:{g:new Set(),k:false},b:{g:new Set(),k:false}});
 function pub(){if(!room)return;const o={};for(const k of KEYS)o[k]=null;
-  if(NET.on){Object.assign(o,{g:NET.code,nm:ME.nm||'친구',hr:ME.h,tm:NET.tm});
+  if(NET.on){Object.assign(o,{g:NET.code,k:ME.k||null,nm:ME.nm||'친구',hr:ME.h,tm:NET.tm});
     if(NET.host){o.host=1;o.st=NET.st;o.gid=NET.gid||null;o.md=NET.mode;o.df=NET.dif;o.res=NET.res||null;o.map=NET.map&&(NET.st==='lobby'||(G.scr==='play'&&G.time<6))?NET.map:null;
       if(G.from==='net'&&(G.scr==='play'||G.scr==='end')&&NET.tg){o.mn=mons.map(m=>[r2(m.x),r2(m.y),r2(m.fx),r2(m.fy),m.mode[0]]);o.tg={};for(const t in NET.tg)o.tg[t]={g:[...NET.tg[t].g],k:NET.tg[t].k?1:0}}}
     if(G.from==='net'&&(G.scr==='play'||G.scr==='end')&&NET.gid)Object.assign(o,{gid:NET.gid,x:r2(P.x),y:r2(P.y),dx:r2(P.dx),dy:r2(P.dy),hid:P.hidden?1:0,iv:P.inv>0?1:0,out:P.out?1:0,esc:P.esc?1:0,et:P.et||0,kf:G.kf?1:0,got:[...NET.myGot]})}
@@ -792,14 +797,14 @@ function netPlay(dt){const seen=new Set();
     if(!r){r={x:q.x,y:q.y,walk:0};R.set(p.peer,r)}const ox=r.x,oy=r.y,k=Math.min(1,dt*12);
     if(Math.hypot(q.x-r.x,q.y-r.y)>3){r.x=q.x;r.y=q.y}else{r.x+=(q.x-r.x)*k;r.y+=(q.y-r.y)*k}
     r.walk+=Math.hypot(r.x-ox,r.y-oy)*4;r.dx=+q.dx||0;r.dy=+q.dy||0;r.h=HEROES[q.hr]?q.hr:0;r.nm=String(q.nm||'친구').slice(0,8);r.tm=G.mode==='vs'?tmOk(q.tm):'c';
-    r.hidden=!!q.hid;r.inv=q.iv?1:0;r.out=!!q.out;r.esc=!!q.esc;r.et=Math.max(0,+q.et||0);r.kf=!!q.kf;r.got=Array.isArray(q.got)?q.got:[];r.gid=q.gid}
+    r.hidden=!!q.hid;r.inv=q.iv?1:0;r.out=!!q.out;r.esc=!!q.esc;r.et=Math.max(0,+q.et||0);r.kf=!!q.kf;r.got=Array.isArray(q.got)?q.got:[];r.gid=q.gid;r.k=typeof q.k==='string'?q.k.slice(0,24):''}
   for(const k of[...R.keys()])if(!seen.has(k))R.delete(k);
   const fr=friends();
   if(NET.host){const T=NET.tg;for(const i of NET.myGot)T[G.tm].g.add(i);if(G.kf)T[G.tm].k=true;
     for(const r of fr){const t=T[r.tm]||T.c;for(const i of r.got)if(Number.isInteger(i)&&i>=0&&i<items.length)t.g.add(i);if(r.kf)t.k=true}
     applyTeam(T[G.tm].g,T[G.tm].k);
     const res=judge([{nm:ME.nm||'방장',tm:G.tm,esc:P.esc,out:P.out,et:P.et},...fr.map(r=>({nm:r.nm,tm:r.tm,esc:r.esc,out:r.out,et:r.et}))]);
-    if(res){NET.st='done';NET.res=res;pub();end(true,res)}return}
+    if(res){NET.st='done';NET.res=res;pub();lbNet(res,[{k:ME.k,nm:ME.nm,tm:G.tm,esc:P.esc,et:P.et},...fr]);end(true,res)}return}
   const hp=hostPeer();if(!hp){NET.miss+=dt;if(NET.miss>4)end(false,'방장이 나갔어요. 방으로 돌아가요');return}NET.miss=0;const q=hp.presence;
   if(q.gid!==NET.gid||q.st==='lobby'){end(false,'방장이 게임을 멈췄어요');return}
   if(q.st==='done'){end(true,q.res);return}
@@ -816,11 +821,11 @@ function openLobby(mode){show('lobby');G.scr='lobby';NET.sig='';if(mode&&!(NET.o
 function roomView(){$('lbIvMsg').textContent='';drawOnl(true);$('lbJoin').hidden=true;$('lbRoom').hidden=false;$('lbNum').textContent=NET.code;$('lbHost').hidden=!NET.host;$('lbWait').hidden=NET.host;buildStars();lobbyTick()}
 async function fillMaps(){const list=await store.list();NET.maps=[BUILTIN,...list];const sel=$('lbMap');sel.textContent='';
   NET.maps.forEach((lv,i)=>{const o=document.createElement('option');o.value=i;o.textContent=lv.name;sel.append(o)});pickMap()}
-function pickMap(){const lv=clean(NET.maps[+$('lbMap').value||0]||BUILTIN);NET.map=lv&&{name:lv.name,rows:lv.rows,mons:lv.mons}}
+function pickMap(){const lv=clean(NET.maps[+$('lbMap').value||0]||BUILTIN);NET.map=lv&&{id:lv.id||null,name:lv.name,rows:lv.rows,mons:lv.mons}}
 function enterRoom(code,host,ps=[]){let tm='r';if(!host){const nr=ps.filter(p=>tmOk(p.presence.tm)==='r').length;tm=nr>ps.length-nr?'b':'r'}
   Object.assign(NET,{on:true,host,code,tm,st:'lobby',gid:'',res:null,dif:ME.dif,miss:0,sig:''});R.clear();if(host)fillMaps();roomView();pub()}
 function seg(a,b,first){$(a).className=first?'sel':'';$(b).className=first?'':'sel'}
-function lobbyTick(){if(!NET.on)return;const ms=mates(),hp=NET.host?null:hostPeer(),q=hp?hp.presence:null;
+function lobbyTick(){if(!NET.on)return;drawOnl();const ms=mates(),hp=NET.host?null:hostPeer(),q=hp?hp.presence:null;
   const md=NET.host?NET.mode:q&&q.md==='vs'?'vs':'coop',df=NET.host?NET.dif:q&&DIF[q.df]?q.df:2;
   $('lbTitle').textContent=md==='vs'?'대결 (Red vs Blue)':'협동';$('lbTeam').hidden=md!=='vs';seg('tmR','tmB',NET.tm==='r');seg('lbC','lbV',NET.mode!=='vs');
   const list=[{nm:ME.nm||'나',h:ME.h,host:NET.host,me:true,tm:NET.tm},...ms.slice(0,3).map(p=>({nm:String(p.presence.nm||'친구').slice(0,8),h:HEROES[p.presence.hr]?p.presence.hr:0,host:p.presence.host===1,tm:tmOk(p.presence.tm)}))];
@@ -834,7 +839,7 @@ function lobbyTick(){if(!NET.on)return;const ms=mates(),hp=NET.host?null:hostPee
   NET.miss=0;
   if(q.st==='play'&&q.gid&&q.gid!==NET.gid){const lv=clean(q.map);if(lv){NET.gid=String(q.gid).slice(0,20);R.clear();play(lv,'net',{mode:md,dif:df,tm:md==='vs'?NET.tm:'c',seed:NET.gid});return}lbMsg('게임이 벌써 시작했어요. 다음 판을 기다려요.');return}
   lbMsg(`${DIF[df].n} ${'★'.repeat(df)} · 맵: ${q.map&&q.map.name?String(q.map.name).slice(0,12):'?'} · 방장이 시작하기를 기다려요`)}
-function leaveRoom(){NET.on=false;NET.code='';R.clear();pub();show('menu');G.scr='menu';renderMenu()}
+function leaveRoom(){if(ONL.soc&&ME.k)for(const k in ONL.sent)ONL.soc.del(k,ME.k).catch(()=>{});ONL.sent={};NET.on=false;NET.code='';R.clear();pub();show('menu');G.scr='menu';renderMenu()}
 function buildStars(){for(const id of['stars','lbStars']){const box=$(id);box.textContent='';
   for(let i=1;i<=5;i++){const b=document.createElement('button');b.id=`${id}-${i}`;b.className=i===ME.dif?'sel':'';const s=document.createElement('span');s.textContent=DIF[i].n;const k=document.createElement('small');k.textContent='★'.repeat(i);b.append(s,k);
     b.onclick=()=>{ME.dif=i;saveMe();if(NET.host)NET.dif=i;buildStars()};box.append(b)}}}
@@ -867,16 +872,16 @@ function mockSoc(){const K='tf-mock-soc',rd=()=>{try{return JSON.parse(localStor
 const ONL={soc:null,k:'',list:{},inv:{},offInv:null,mode:'coop',sent:{},cur:null,sig:'',scr:''};
 const liveOn=v=>v&&ONL.soc&&ONL.soc.now()-(+v.t||0)<20000;
 function onlPing(){if(ONL.soc&&ONL.k&&ONL.k===ME.k)ONL.soc.on(ONL.k,{nm:ME.nm,h:ME.h,s:ONL.scr==='play'?'p':'m'}).catch(()=>{})}
-function onlStart(){if(!ONL.soc||!ME.k||ONL.k===ME.k)return;onlStop();ONL.k=ME.k;ONL.soc.arm(ME.k);onlPing();ONL.offInv=ONL.soc.watchInv(ME.k,v=>{ONL.inv=v;checkInv()})}
+function onlStart(){if(!ONL.soc||!ME.k||ONL.k===ME.k)return;onlStop();ONL.k=ME.k;ONL.soc.arm(ME.k);onlPing();ONL.offInv=ONL.soc.watchInv(ME.k,v=>{ONL.inv=v;const c=ONL.cur;if(c&&(!v[c.f]||v[c.f].code!==c.x.code)){ONL.cur=null;$('invp').hidden=true}checkInv()})}
 function onlStop(){if(!ONL.k)return;if(ONL.offInv)ONL.offInv();ONL.soc.off(ONL.k).catch(()=>{});Object.assign(ONL,{k:'',inv:{},offInv:null,cur:null,sent:{}});$('invp').hidden=true}
 function ivSay(t){$(ONL.scr==='lobby'?'lbIvMsg':'ivMsg').textContent=t}
-function drawOnl(force){const now=Date.now(),ps=Object.entries(ONL.list).filter(([k,v])=>k!==ME.k&&liveOn(v)).map(([k,v])=>({k,nm:String(v.nm||'?').slice(0,8),h:HEROES[v.h]?v.h:0,busy:v.s==='p',sent:now-(ONL.sent[k]||0)<60000})).sort((a,b)=>a.nm.localeCompare(b.nm,'ko'));
+function drawOnl(force){const now=Date.now(),ps=Object.entries(ONL.list).filter(([k,v])=>k!==ME.k&&liveOn(v)).map(([k,v])=>({k,nm:String(v.nm||'?').slice(0,8),h:HEROES[v.h]?v.h:0,busy:v.s==='p',sent:now-(ONL.sent[k]||0)<10000,here:NET.on&&mates().some(p=>p.presence.k===k)})).sort((a,b)=>a.nm.localeCompare(b.nm,'ko'));
   const sig=JSON.stringify([ps,!!ONL.soc]);if(!force&&sig===ONL.sig)return;ONL.sig=sig;
   for(const id of['onl','lbOnl']){const box=$(id);box.textContent='';
     if(!ps.length){const p=document.createElement('p');p.className='note';p.style.margin='0';p.textContent=ONL.soc?'지금 들어와 있는 친구가 없어요. 닉네임으로 초대해도 돼요.':'인터넷에 연결되면 친구가 보여요.';box.append(p);continue}
     for(const v of ps){const d=document.createElement('div'),cn=document.createElement('canvas');heroIcon(cn,v.h);const s=document.createElement('span');s.textContent=v.nm;d.append(cn,s);
       if(v.busy){const t=document.createElement('small');t.textContent='게임 중';d.append(t)}
-      const b=document.createElement('button');b.className='y';b.textContent=v.sent?'보냈어요':'초대';b.disabled=v.sent;b.onclick=()=>invite(v.k,v.nm);d.append(b);box.append(d)}}}
+      const b=document.createElement('button');b.className='y';b.textContent=v.here?'같이 있어요':v.sent?'보냈어요':'초대';b.disabled=v.sent||v.here;b.onclick=()=>invite(v.k,v.nm);d.append(b);box.append(d)}}}
 async function invite(k,nm){if(!ONL.soc||!ME.k||k===ME.k)return;
   if(!NET.on){openLobby(ONL.mode);await makeRoom();if(!NET.on)return}
   if(!NET.host){ivSay('방장만 초대할 수 있어요');return}
@@ -896,8 +901,9 @@ function checkInv(){if(!ONL.soc||!ME.k||!$('invp').hidden||(ONL.scr!=='menu'&&ON
   $('invS').textContent=(vs?'대결 (Red vs Blue)':'협동')+` · 방 번호 ${best.x.code}`+(NET.on?' · 지금 방에서 나가고 들어가요':'');$('invp').hidden=false}
 async function invAnswer(yes){const c=ONL.cur;$('invp').hidden=true;ONL.cur=null;if(!c)return;delete ONL.inv[c.f];await ONL.soc.del(ME.k,c.f).catch(()=>{});
   if(!yes){checkInv();return}if(NET.on)leaveRoom();openLobby(c.x.mode==='vs'?'vs':'coop');await joinRoom(c.x.code)}
-setInterval(()=>{if(!ONL.soc)return;onlPing();drawOnl();checkInv();
+setInterval(()=>{if(!ONL.soc)return;onlPing();checkInv();
   const now=ONL.soc.now();for(const[k,v]of Object.entries(ONL.list))if(k!==ME.k&&now-(+(v&&v.t)||0)>600000)ONL.soc.off(k).catch(()=>{})},8000);
+setInterval(()=>{if(ONL.soc)drawOnl()},2000);
 
 /* ---------- events ---------- */
 $('lgIn').onclick=()=>lgMode(false);$('lgUp').onclick=()=>lgMode(true);lgMode(false);$('lgPin2').onkeydown=e=>{if(e.key==='Enter')doLogin()};
@@ -960,26 +966,35 @@ function frame(ts){try{const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts
   if(G.toastT>0){G.toastT-=dt;if(G.toastT<=0)$('toast').classList.remove('show')}}catch(e){console.error(e)}
   requestAnimationFrame(frame)}
 
-/* ---------- leaderboard: lb/<map id>_<difficulty>/<account key> = {nm,t,at}; solo escapes only ---------- */
+/* ---------- leaderboard: lb/<map id>_<difficulty><''|c|v>/<key> = {nm,t,at,ks}
+   solo: key = account key. co-op / versus: key = team key (sorted account keys), nm = names joined, written by the host ---------- */
 const LB={ok:id=>typeof id==='string'&&id!=='x'&&/^[a-z0-9]{1,32}$/.test(id),
-  async put(id,d,t){if(!store.db||!ME.k||!LB.ok(id))return;try{await store.db.doc(`lb/${id}_${d}/${ME.k}`).set({nm:ME.nm,t,at:Date.now()})}catch(e){}},
-  async top(id,d){if(!store.db||!LB.ok(id))return null;const v=await store.db.doc(`lb/${id}_${d}`).get()||{};
-    return Object.entries(v).map(([k,x])=>({k,nm:String(x&&x.nm||'?').slice(0,8),t:+(x&&x.t)})).filter(x=>x.t>0).sort((a,b)=>a.t-b.t)}};
-function addRank(box,i,r){const li=document.createElement('li');if(r.k===ME.k)li.className='me';const a=document.createElement('span');a.textContent=`${i+1}. ${r.nm}`;const b=document.createElement('span');b.textContent=`${r.t}초`;li.append(a,b);box.append(li)}
-function rankList(box,rows,n=10){box.textContent='';const mi=rows.findIndex(r=>r.k===ME.k);rows.slice(0,n).forEach((r,i)=>addRank(box,i,r));if(mi>=n)addRank(box,mi,rows[mi])}
+  async put(id,d,t,md='',key=ME.k,nm=ME.nm,ks){if(!store.db||!key||!LB.ok(id))return;const p=`lb/${id}_${d}${md}/${key}`;
+    try{const o=await store.db.doc(p).get();if(o&&+o.t>0&&+o.t<=t)return;const v={nm,t,at:Date.now()};if(ks)v.ks=ks;await store.db.doc(p).set(v)}catch(e){}},
+  async top(id,d,md=''){if(!store.db||!LB.ok(id))return null;const v=await store.db.doc(`lb/${id}_${d}${md}`).get()||{};
+    return Object.entries(v).map(([k,x])=>({k,nm:String(x&&x.nm||'?').slice(0,40),ks:String(x&&x.ks||''),t:+(x&&x.t)})).filter(x=>x.t>0).sort((a,b)=>a.t-b.t)}};
+const isMe=r=>r.k===ME.k||(!!ME.k&&r.ks.split(',').includes(ME.k));
+async function lbNet(res,pl){if(!res||!res.w||!LB.ok(L.id))return;const vs=G.mode==='vs',team=pl.filter(p=>vs?p.tm===res.w:true),esc=team.filter(p=>p.esc&&+p.et>0);if(!esc.length)return;
+  const t=Math.max(...esc.map(p=>+p.et)),mem=team.map(p=>({k:p.k||'n:'+p.nm,nm:String(p.nm||'친구').slice(0,8)})).sort((a,b)=>a.k<b.k?-1:1);
+  const key=(await sha('tf-team:'+mem.map(m=>m.k).join(','))).slice(0,24);
+  await LB.put(L.id,G.dif,t,vs?'v':'c',key,mem.map(m=>m.nm).join('·'),mem.map(m=>m.k).filter(k=>/^[0-9a-f]{24}$/.test(k)).join(','))}
+function addRank(box,i,r){const li=document.createElement('li');if(isMe(r))li.className='me';const a=document.createElement('span');a.textContent=`${i+1}. ${r.nm}`;const b=document.createElement('span');b.textContent=`${r.t}초`;li.append(a,b);box.append(li)}
+function rankList(box,rows,n=10){box.textContent='';const mi=rows.findIndex(isMe);rows.slice(0,n).forEach((r,i)=>addRank(box,i,r));if(mi>=n)addRank(box,mi,rows[mi])}
 async function lbPushAll(){if(!store.db||!ME.k)return;for(const k in ME.best){const m=/^([a-z0-9]{1,32})_([1-5])$/.exec(k);if(m)await LB.put(m[1],+m[2],+ME.best[k])}}
-let lbdDif=2;
+let lbdDif=2,lbdMd='';
 async function openRank(){lbdDif=ME.dif;$('lbd').hidden=false;const sel=$('lbdMap');sel.textContent='';
   for(const m of[BUILTIN,...await store.list()]){if(!LB.ok(m.id))continue;const o=document.createElement('option');o.value=m.id;o.textContent=m.name;sel.append(o)}drawRank()}
 async function drawRank(){const box=$('lbdDif');box.textContent='';
   for(let i=1;i<=5;i++){const b=document.createElement('button');b.className=i===lbdDif?'sel':'';const s=document.createElement('span');s.textContent=DIF[i].n;const k=document.createElement('small');k.textContent='★'.repeat(i);b.append(s,k);b.onclick=()=>{lbdDif=i;drawRank()};box.append(b)}
-  const ol=$('lbdList'),msg=$('lbdMsg'),id=$('lbdMap').value,d=lbdDif;ol.textContent='';
+  for(const[b,m]of[['lbdS',''],['lbdC','c'],['lbdV','v']])$(b).className=m===lbdMd?'sel':'';
+  const ol=$('lbdList'),msg=$('lbdMsg'),id=$('lbdMap').value,d=lbdDif,md=lbdMd;ol.textContent='';
   if(!store.db){msg.textContent='인터넷에 연결되면 순위가 보여요.';return}msg.textContent='불러오는 중이에요…';
-  try{const rows=await LB.top(id,d)||[];if(id!==$('lbdMap').value||d!==lbdDif)return;rankList(ol,rows);
-    msg.textContent=rows.length?'혼자 하기로 탈출한 시간이에요. 빠를수록 위예요.':'아직 기록이 없어요. 첫 번째로 탈출해 봐요!'}catch(e){msg.textContent='연결이 안 돼요. 인터넷을 확인해요'}}
-$('rank').onclick=openRank;$('lbdX').onclick=()=>$('lbd').hidden=true;$('lbdMap').onchange=drawRank;
+  try{const rows=await LB.top(id,d,md)||[];if(id!==$('lbdMap').value||d!==lbdDif||md!==lbdMd)return;rankList(ol,rows);
+    msg.textContent=!rows.length?'아직 기록이 없어요. 첫 번째로 탈출해 봐요!':md==='c'?'협동으로 다 같이 탈출한 시간이에요. 마지막 사람이 나온 시간이에요.':md==='v'?'대결에서 이긴 팀의 시간이에요. 빠를수록 위예요.':'혼자 하기로 탈출한 시간이에요. 빠를수록 위예요.'}catch(e){msg.textContent='연결이 안 돼요. 인터넷을 확인해요'}}
+$('rank').onclick=openRank;$('lbdS').onclick=()=>{lbdMd='';drawRank()};$('lbdC').onclick=()=>{lbdMd='c';drawRank()};$('lbdV').onclick=()=>{lbdMd='v';drawRank()};$('lbdX').onclick=()=>$('lbd').hidden=true;$('lbdMap').onchange=drawRank;
 resize();if(ME.k)toMenu();else{show('login');G.scr='login'}requestAnimationFrame(frame);
 (async()=>{const MOCK=/[?&]mock/.test(location.search)&&!!window.BroadcastChannel;let F=null;if(!MOCK)try{F=await wait(fbInit(),10000)}catch(e){console.warn('firebase',e)}
+  if(MOCK)store.db=mockDb();
   if(F){store.db=fbStore(F);watchNames();syncAcc().then(lbPushAll);if(G.scr==='menu')renderMenu()}fbDone();
   ONL.soc=MOCK?mockSoc():F?fbSoc(F):null;if(ONL.soc){ONL.soc.watchOn(v=>{ONL.list=v;drawOnl()});onlStart()}drawOnl(true);
   if(MOCK){room=mockRoom();window.__t={P,G,NET,R,get items(){return items},get mons(){return mons}}}else if(F)room=fbRoom(F);

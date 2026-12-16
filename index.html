@@ -88,18 +88,30 @@ button:disabled{opacity:.4}
 .stars small{color:#ffd54a;font-size:10px;letter-spacing:-1px;white-space:nowrap}
 .stars button.sel{background:var(--acc);color:#2b1d00}.stars button.sel small{color:#7a4b00}
 #endP{white-space:pre-line}
+.who{flex:1;font-size:22px;color:var(--acc);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
 <body>
 
-<section id="menu" class="scr">
+<section id="login" class="scr" hidden>
+  <div class="wrap">
+    <h1>한밤의 장난감 공장</h1>
+    <p class="sub">닉네임과 비밀번호 4자리를 넣어요. 처음 쓰는 닉네임이면 새로 만들어져요.</p>
+    <h2>닉네임</h2><input id="lgName" maxlength="8" placeholder="닉네임 (8글자까지)" aria-label="닉네임" autocomplete="off">
+    <h2>비밀번호 4자리</h2><input id="lgPin" type="password" inputmode="numeric" maxlength="4" placeholder="숫자 4자리" aria-label="비밀번호 4자리" autocomplete="off">
+    <button class="y big" id="lgGo">들어가기</button>
+    <p class="note" id="lgMsg"></p>
+  </div>
+</section>
+
+<section id="menu" class="scr" hidden>
   <div class="wrap">
     <canvas id="hero"></canvas>
     <h1>한밤의 장난감 공장</h1>
     <p class="sub">블록을 모두 모으고 노란 문으로 탈출해요. 괴물이 오면 상자에 숨어요!</p>
     <h2>내 캐릭터</h2>
-    <input id="myName" maxlength="8" placeholder="내 이름 (같이 할 때 보여요)" aria-label="내 이름">
+    <div class="bar"><span id="meNm" class="who"></span><button id="logout">로그아웃</button></div>
     <div id="heroes" class="heroes"></div>
     <h2>모드</h2>
     <div class="seg"><button class="sel" id="mdS">싱글</button><button id="mdC">협동</button><button id="mdV">대결</button></div>
@@ -237,7 +249,7 @@ function blk(c,x,y,col,bob){c.fillStyle='rgba(0,0,0,.35)';c.beginPath();c.ellips
   c.fillStyle=dk(col,.72);c.fillRect(x-.2,y-.1,.4,.3);c.fillStyle=col;c.fillRect(x-.2,y-.2,.4,.26);
   c.fillStyle='rgba(255,255,255,.6)';c.beginPath();c.arc(x-.09,y-.07,.055,0,7);c.arc(x+.09,y-.07,.055,0,7);c.fill()}
 const HEROES=[{n:'우비',b:'#ffcc33',l:'#2a3a8c',h:'#e0a91a',t:'hood'},{n:'고모부',b:'#3f8f7a',l:'#2c3550',h:'#2a1d14',t:'uncle'},{n:'모자',b:'#4fb3ff',l:'#36414f',h:'#ff5d5d',t:'cap'},{n:'토끼',b:'#f4efe2',l:'#7a5bb0',h:'#b48cff',t:'bunny'}];
-const ME=(()=>{try{const v=JSON.parse(localStorage.getItem('tf-me')||'{}');return{nm:String(v.nm||'').slice(0,8),h:HEROES[v.h]?v.h:0,dif:v.dif>=1&&v.dif<=5?v.dif|0:2}}catch(e){return{nm:'',h:0,dif:2}}})();
+const ME=(()=>{try{const v=JSON.parse(localStorage.getItem('tf-me')||'{}'),s=x=>typeof x==='string'?x:'';return{nm:String(v.nm||'').slice(0,8),h:HEROES[v.h]?v.h:0,dif:v.dif>=1&&v.dif<=5?v.dif|0:2,k:s(v.k),p:s(v.p),best:v.best&&typeof v.best==='object'?v.best:{}}}catch(e){return{nm:'',h:0,dif:2,k:'',p:'',best:{}}}})();
 const DIF=[null,{n:'초보',sp:.72,rg:.75,ar:2},{n:'이지',sp:.86,rg:.88,ar:2},{n:'중간',sp:1,rg:1,ar:1},{n:'하드',sp:1.1,rg:1.12,ar:0},{n:'레전드',sp:1.18,rg:1.25,ar:0}];
 const lives=d=>d===5?2:3;
 const TEAM={r:{n:'Red팀',c:'#ff6b6b'},b:{n:'Blue팀',c:'#5cb8ff'}};
@@ -314,7 +326,8 @@ const store={db:null,
   local(){try{return JSON.parse(localStorage.getItem('tf-maps')||'[]')}catch(e){return[]}},
   setLocal(a){try{localStorage.setItem('tf-maps',JSON.stringify(a))}catch(e){}},
   async list(){let a=this.local().map(clean).filter(Boolean);
-    if(this.db){try{const s=await this.db.collection('maps').get();const r=s.docs.map(d=>clean(d.data())).filter(Boolean);const ids=new Set(r.map(v=>v.id));a=r.concat(a.filter(v=>!ids.has(v.id)))}catch(e){}}
+    if(this.db){try{const s=await this.db.collection('maps').get();const r=s.docs.map(d=>clean(d.data())).filter(Boolean);const ids=new Set(r.map(v=>v.id)),mine=a.filter(v=>!ids.has(v.id)&&/^m[a-z0-9]{4,30}$/.test(v.id||''));
+      for(const v of mine)this.db.doc('maps/'+v.id).set(v).catch(()=>{});a=r.concat(mine)}catch(e){}}
     return a.sort((p,q)=>q.at-p.at)},
   async save(lv){const a=this.local().filter(v=>v&&v.id!==lv.id);a.push(lv);this.setLocal(a);
     if(this.db){try{await this.db.doc('maps/'+lv.id).set(lv);return'db'}catch(e){}}return'local'},
@@ -331,7 +344,7 @@ async function fbInit(){if(!FB_CONFIG)return null;
   return{...d,db:d.getDatabase(a.initializeApp(FB_CONFIG))}}
 function fbStore(F){const r=p=>F.ref(F.db,p);return{
   collection:p=>({get:async()=>{const v=(await wait(F.get(r(p)),6000)).val()||{};return{docs:Object.values(v).map(x=>({data:()=>x}))}}}),
-  doc:p=>({set:v=>wait(F.set(r(p),v),6000),delete:()=>wait(F.remove(r(p)),6000)}),
+  doc:p=>({get:async()=>(await wait(F.get(r(p)),6000)).val(),set:v=>wait(F.set(r(p),v),6000),delete:()=>wait(F.remove(r(p)),6000)}),
   watch:(p,cb)=>F.onValue(r(p),s=>cb(s.val()))}}
 /* rooms/<code>/peers/<id>: same presence()/peers() shape as before; only changed keys are sent */
 function fbRoom(F){const me=Math.random().toString(36).slice(2,10),mine={};let code='',sent={},peers={},off=null,od=null,lastT=0,skew=0;
@@ -486,11 +499,11 @@ function render(){
 }
 function end(win,m){G.scr='end';joy=null;$('end').hidden=false;$('again').hidden=G.from==='net';G.toastT=0;$('toast').classList.remove('show');
   if(G.from==='net'){showRes(m);$('back').textContent='방으로';return}
-  if(win){sfx('win');const k=`tf-best-${L.id}-${G.dif}`;let best=0;try{best=+localStorage.getItem(k)||0}catch(e){}const nb=!best||P.et<best;if(nb)try{localStorage.setItem(k,P.et)}catch(e){}
+  if(win){sfx('win');const k=`${L.id||'x'}_${G.dif}`,best=+ME.best[k]||0,nb=!best||P.et<best;if(nb){ME.best[k]=P.et;saveMe()}
     $('endT').textContent='탈출 성공!';$('endP').textContent=`${P.et}초 만에 탈출했어요 (${DIF[G.dif].n} ${'★'.repeat(G.dif)})`+(nb?'\n새 기록!':`\n최고 기록 ${best}초`)}
   else{$('endT').textContent='모두 잡혀버렸어요';$('endP').textContent=`마지막엔 ${m.name}한테 잡혔어요. 블록 ${items.filter(i=>i.got).length}개를 모았어요.`}
   $('back').textContent=G.from==='edit'?'맵 고치기':'메뉴로'}
-function show(id){for(const s of['menu','editor','play','lobby'])$(s).hidden=s!==id}
+function show(id){for(const s of['login','menu','editor','play','lobby'])$(s).hidden=s!==id}
 function showRes(r){if(typeof r==='string'||!r){$('endT').textContent='게임이 끝났어요';$('endP').textContent=r||'';return}
   const w=r.w,vs=G.mode==='vs';const lines=(Array.isArray(r.l)?r.l:[]).slice(0,4).map(a=>`${String(a[0]).slice(0,8)}${vs&&TEAM[a[1]]?' ('+TEAM[a[1]].n+')':''}: ${+a[2]>0?(+a[2])+'초':a[3]?'잡힘':'탈출 못 함'}`);
   $('endT').textContent=w==='c'?'모두 탈출 성공!':TEAM[w]?`${TEAM[w].n} 승리!`:vs?'두 팀 다 잡혀버렸어요':'모두 잡혀버렸어요';
@@ -587,7 +600,26 @@ function heroIcon(cn,h){cn.width=cn.height=96;const c=cn.getContext('2d');c.setT
 function buildHeroes(){const box=$('heroes');box.textContent='';
   HEROES.forEach((H,i)=>{const b=document.createElement('button');b.id='hero-'+i;b.className=i===ME.h?'sel':'';const cn=document.createElement('canvas');heroIcon(cn,i);
     const s=document.createElement('span');s.textContent=H.n;b.append(cn,s);b.onclick=()=>{ME.h=i;saveMe();buildHeroes()};box.append(b)})}
-function saveMe(){try{localStorage.setItem('tf-me',JSON.stringify(ME))}catch(e){}}
+function saveMe(){try{localStorage.setItem('tf-me',JSON.stringify(ME))}catch(e){}if(ME.k)ACC.set(ME.k,accVal()).catch(()=>{})}
+
+/* ---------- login: nickname + 4 digits, profile shared on every device ---------- */
+const accVal=()=>({nm:ME.nm,p:ME.p,h:ME.h,dif:ME.dif,best:ME.best,at:Date.now()});
+const ACC={local(){try{return JSON.parse(localStorage.getItem('tf-acc')||'{}')}catch(e){return{}}},
+  async get(k){if(store.db)return await store.db.doc('players/'+k).get();return this.local()[k]||null},
+  async set(k,v){const a=this.local();a[k]=v;try{localStorage.setItem('tf-acc',JSON.stringify(a))}catch(e){}if(store.db)await store.db.doc('players/'+k).set(v)}};
+let fbDone;const fbReady=new Promise(r=>fbDone=r);
+function useAcc(v){ME.h=HEROES[v.h]?v.h:0;ME.dif=v.dif>=1&&v.dif<=5?v.dif|0:2;const b={};if(v.best&&typeof v.best==='object')for(const k in v.best)if(+v.best[k]>0)b[k]=+v.best[k];
+  for(const k in ME.best)if(!b[k]||ME.best[k]<b[k])b[k]=ME.best[k];ME.best=b}
+async function doLogin(){const nm=$('lgName').value.trim().slice(0,8),pin=$('lgPin').value.trim(),say2=t=>$('lgMsg').textContent=t;
+  if(!nm){say2('닉네임을 넣어요');return}if(!/^\d{4}$/.test(pin)){say2('비밀번호는 숫자 4자리예요');return}
+  $('lgGo').disabled=true;say2('확인하는 중이에요…');
+  try{await fbReady;const k=(await sha('tf-acc:'+nm.toLowerCase())).slice(0,24),ph=await sha(`tf-pin:${k}:${pin}`),v=await ACC.get(k);
+    if(v&&v.p!==ph){say2('비밀번호가 달라요. 다른 사람이 쓰는 닉네임일 수도 있어요');return}
+    ME.best={};if(v)useAcc(v);Object.assign(ME,{nm,k,p:ph});saveMe();$('lgPin').value='';say2('');toMenu()}
+  catch(e){say2('연결이 안 돼요. 인터넷을 확인해요')}finally{$('lgGo').disabled=false}}
+async function syncAcc(){if(!ME.k)return;try{const v=await ACC.get(ME.k);if(v&&v.p!==ME.p){logout();return}if(v){useAcc(v);buildHeroes();buildStars()}saveMe()}catch(e){}}
+function logout(){Object.assign(ME,{nm:'',k:'',p:'',best:{}});try{localStorage.setItem('tf-me',JSON.stringify(ME))}catch(e){}show('login');G.scr='login'}
+function toMenu(){$('meNm').textContent=ME.nm;buildHeroes();buildStars();show('menu');G.scr='menu';renderMenu()}
 
 /* ---------- admin: names ---------- */
 const NM0={h:HEROES.map(H=>H.n),m:DEF_MONS.map(m=>m.name)};
@@ -750,7 +782,7 @@ function mockRoom(){const bc=new BroadcastChannel('tf-mock'),me=Math.random().to
     peek(c){return Promise.resolve(this.peers().filter(p=>!p.sameTab&&p.presence&&p.presence.g===c))}}}
 
 /* ---------- events ---------- */
-$('myName').oninput=e=>{ME.nm=e.target.value.trim().slice(0,8);saveMe()};
+$('lgGo').onclick=doLogin;$('lgPin').onkeydown=e=>{if(e.key==='Enter')doLogin()};$('logout').onclick=logout;
 $('mdC').onclick=()=>openLobby('coop');$('mdV').onclick=()=>openLobby('vs');$('mdS').onclick=()=>$('maps').scrollIntoView({behavior:calm?'auto':'smooth'});
 $('lbBack').onclick=leaveRoom;
 $('lbMap').onchange=pickMap;
@@ -803,9 +835,9 @@ function frame(ts){try{const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts
   if(G.toastT>0){G.toastT-=dt;if(G.toastT<=0)$('toast').classList.remove('show')}}catch(e){console.error(e)}
   requestAnimationFrame(frame)}
 
-resize();buildHeroes();buildStars();$('myName').value=ME.nm;show('menu');G.scr='menu';renderMenu();requestAnimationFrame(frame);
-(async()=>{let F=null;try{F=await fbInit()}catch(e){console.warn('firebase',e)}
-  if(F){store.db=fbStore(F);watchNames();if(G.scr==='menu')renderMenu()}
+resize();if(ME.k)toMenu();else{show('login');G.scr='login'}requestAnimationFrame(frame);
+(async()=>{let F=null;try{F=await wait(fbInit(),10000)}catch(e){console.warn('firebase',e)}
+  if(F){store.db=fbStore(F);watchNames();syncAcc();if(G.scr==='menu')renderMenu()}fbDone();
   if(/[?&]mock/.test(location.search)&&window.BroadcastChannel){room=mockRoom();window.__t={P,G,NET,R,get items(){return items},get mons(){return mons}}}else if(F)room=fbRoom(F);
   roomTried=true;if(G.scr==='lobby'&&!NET.on)openLobby()})();
 }

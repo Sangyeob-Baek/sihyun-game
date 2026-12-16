@@ -40,6 +40,22 @@
           ".validate": "newData.hasChildren(['nm', 't']) && newData.child('nm').isString() && newData.child('nm').val().length <= 8 && newData.child('t').isNumber() && newData.child('t').val() > 0"
         }
       }
+    },
+    "online": {
+      ".read": true,
+      "$k": {
+        ".write": "$k.matches(/^[0-9a-f]{24}$/)",
+        ".validate": "newData.hasChildren(['nm', 't']) && newData.child('nm').isString() && newData.child('nm').val().length <= 8 && newData.child('t').isNumber()"
+      }
+    },
+    "inv": {
+      "$to": {
+        ".read": "$to.matches(/^[0-9a-f]{24}$/)",
+        "$from": {
+          ".write": "$to.matches(/^[0-9a-f]{24}$/) && $from.matches(/^[0-9a-f]{24}$/) && $to !== $from",
+          ".validate": "newData.hasChildren(['nm', 'code', 'mode', 't']) && newData.child('nm').isString() && newData.child('nm').val().length <= 8 && newData.child('code').isString() && newData.child('code').val().matches(/^[0-9]{4}$/) && (newData.child('mode').val() === 'coop' || newData.child('mode').val() === 'vs') && newData.child('t').isNumber()"
+        }
+      }
     }
   }
 }

@@ -1,0 +1,29 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        "peers": {
+          ".read": "$code.matches(/^[0-9]{4}$/)",
+          "$pid": {
+            ".write": "$code.matches(/^[0-9]{4}$/) && $pid.matches(/^[a-z0-9]{4,12}$/)",
+            ".validate": "newData.child('g').val() === $code && newData.child('t').isNumber()"
+          }
+        }
+      }
+    },
+    "maps": {
+      ".read": true,
+      "$id": {
+        ".write": "$id.matches(/^m[a-z0-9]{4,30}$/)",
+        ".validate": "newData.hasChildren(['id', 'name', 'rows', 'mons']) && newData.child('id').val() === $id && newData.child('name').isString() && newData.child('name').val().length <= 12"
+      }
+    },
+    "cfg": {
+      "names": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.hasChildren(['h', 'm'])"
+      }
+    }
+  }
+}

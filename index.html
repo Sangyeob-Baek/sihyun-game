@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>한밤의 장난감 공장</title>
-<meta name="claude:search" content="A phone game about sneaking through a dark toy factory with a flashlight, collecting toy blocks and hiding in cardboard boxes from cute monsters, including a paper-masked one in a cape, then finding a hidden key and escaping through a yellow door. Play alone, in co-op or in Red vs Blue team races on up to four phones, at five star levels. It includes a map maker where you set the map size and paint walls, shelves, boxes, blocks and monsters on a grid, name and colour your monsters, and play your own map, plus an admin screen to rename the characters. Top-down cartoon sprites on a deep night palette with a touch joystick. A hide-and-seek survival game with a level editor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
@@ -31,7 +30,7 @@ h2{font-size:22px;font-weight:400;margin:24px 0 10px}
 .mc canvas{width:100%;aspect-ratio:7/5;object-fit:contain;border-radius:10px;background:#0b161d;image-rendering:pixelated}
 .mc b{font-weight:400;font-size:18px;overflow-wrap:anywhere}
 .mc div{display:flex;gap:6px}.mc button{flex:1;padding:6px 4px}
-#new{width:100%;margin-top:14px;font-size:21px;min-height:56px}
+#new,#newR{width:100%;margin-top:14px;font-size:21px;min-height:56px}
 .note{font-size:14px;color:#9fb6c0;margin:12px 0 0}
 .ed{display:flex;flex-direction:column;gap:8px}
 .bar{display:flex;gap:8px;align-items:center}
@@ -111,6 +110,7 @@ button:disabled{opacity:.4}
     <h2>맵 고르기</h2>
     <div id="maps"></div>
     <button class="p" id="new">+ 새 맵 만들기</button>
+    <button class="y" id="newR">랜덤 맵 만들기</button>
     <p class="note" id="saveNote"></p>
     <button id="adm">관리자</button>
   </div>
@@ -141,7 +141,7 @@ button:disabled{opacity:.4}
 </section>
 
 <section id="editor" class="scr ed" hidden>
-  <div class="bar"><input id="edName" maxlength="12" placeholder="맵 이름" aria-label="맵 이름"><button id="edSize">크기</button><button class="y" id="edPlay">해보기</button></div>
+  <div class="bar"><input id="edName" maxlength="12" placeholder="맵 이름" aria-label="맵 이름"><button id="edSize">크기</button><button id="edRand">랜덤</button><button class="y" id="edPlay">해보기</button></div>
   <div class="stage"><canvas id="edc"></canvas></div>
   <p id="edMsg"></p>
   <div id="tools"></div>
@@ -166,8 +166,9 @@ button:disabled{opacity:.4}
 
 <div id="admp" class="over" hidden><div class="box2">
   <h2 style="margin:0">관리자 · 캐릭터 이름</h2>
-  <p class="hint">괴물 이름은 장난감 공장과 새로 만드는 맵에 들어가요. 이미 만든 맵의 괴물은 괴물 꾸미기에서 바꿔요.</p>
-  <div class="adm" id="admList"></div>
+  <div id="admLock" hidden><p class="hint">관리자 번호를 넣어요.</p><div class="bar"><input id="admPin" type="password" inputmode="numeric" maxlength="8" placeholder="관리자 번호" aria-label="관리자 번호"><button class="y" id="admOk">열기</button></div></div>
+  <div id="admBody"><p class="hint">괴물 이름은 장난감 공장과 새로 만드는 맵에 들어가요. 이미 만든 맵의 괴물은 괴물 꾸미기에서 바꿔요.</p>
+  <div class="adm" id="admList"></div></div>
   <p class="hint" id="admMsg"></p>
   <div class="row"><button class="y" id="admSave">저장</button><button id="admReset">처음 이름으로</button><button id="admClose">닫기</button></div>
 </div></div>
@@ -319,6 +320,37 @@ const store={db:null,
     if(this.db){try{await this.db.doc('maps/'+lv.id).set(lv);return'db'}catch(e){}}return'local'},
   async del(id){this.setLocal(this.local().filter(v=>v&&v.id!==id));if(this.db){try{await this.db.doc('maps/'+id).delete()}catch(e){}}}
 };
+
+/* ---------- Firebase Realtime Database ---------- */
+const FB_CONFIG=null; // firebaseConfig from the Firebase console (web app)
+const ADMIN_HASH=''; // sha256 hex of 'tf:'+admin number; '' = no number
+const FBV='13.5.1';
+const wait=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);
+async function fbInit(){if(!FB_CONFIG)return null;
+  const[a,d]=await Promise.all([import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app.js`),import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-database.js`)]);
+  return{...d,db:d.getDatabase(a.initializeApp(FB_CONFIG))}}
+function fbStore(F){const r=p=>F.ref(F.db,p);return{
+  collection:p=>({get:async()=>{const v=(await wait(F.get(r(p)),6000)).val()||{};return{docs:Object.values(v).map(x=>({data:()=>x}))}}}),
+  doc:p=>({set:v=>wait(F.set(r(p),v),6000),delete:()=>wait(F.remove(r(p)),6000)}),
+  watch:(p,cb)=>F.onValue(r(p),s=>cb(s.val()))}}
+/* rooms/<code>/peers/<id>: same presence()/peers() shape as before; only changed keys are sent */
+function fbRoom(F){const me=Math.random().toString(36).slice(2,10),mine={};let code='',sent={},peers={},off=null,od=null,lastT=0,skew=0;
+  F.onValue(F.ref(F.db,'.info/serverTimeOffset'),s=>skew=+s.val()||0);
+  const now=()=>Date.now()+skew,path=c=>`rooms/${c}/peers`,live=v=>v&&now()-(+v.t||0)<20000;
+  function quit(){if(!code)return;if(off)off();F.remove(F.ref(F.db,`${path(code)}/${me}`)).catch(()=>{});if(od)od.cancel().catch(()=>{});off=od=null;code='';peers={};sent={}}
+  return{
+    presence(p){for(const k in p){if(p[k]===null)delete mine[k];else mine[k]=p[k]}
+      const c=typeof mine.g==='string'&&/^\d{4}$/.test(mine.g)?mine.g:'';
+      if(c!==code){quit();if(!c)return Promise.resolve();code=c;lastT=0;const r0=F.ref(F.db,path(c));
+        od=F.onDisconnect(F.child(r0,me));od.remove().catch(()=>{});off=F.onValue(r0,s=>{peers=s.val()||{}})}
+      const u={};for(const k in mine){const j=JSON.stringify(mine[k]);if(sent[k]!==j){u[k]=mine[k];sent[k]=j}}
+      for(const k in sent)if(!(k in mine)){u[k]=null;delete sent[k]}
+      if(Date.now()-lastT>4000){u.t=F.serverTimestamp();lastT=Date.now()}
+      return Object.keys(u).length?F.update(F.ref(F.db,`${path(code)}/${me}`),u):Promise.resolve()},
+    peers(){const out=[{peer:me,sameTab:true,presence:mine}];for(const k in peers)if(k!==me&&live(peers[k]))out.push({peer:k,sameTab:false,presence:peers[k]});return out},
+    async peek(c){const v=(await wait(F.get(F.ref(F.db,path(c))),6000)).val()||{},res=[];
+      for(const k in v){if(k===me)continue;if(live(v[k]))res.push({peer:k,sameTab:false,presence:v[k]});else if(now()-(+v[k].t||0)>60000)F.remove(F.ref(F.db,`${path(c)}/${k}`)).catch(()=>{})}
+      return res}}}
 
 /* ---------- sound ---------- */
 let ac=null;
@@ -485,7 +517,7 @@ async function renderMenu(){const gen=++menuGen,list=await store.list();if(gen!=
     const p=document.createElement('button');p.className='y';p.textContent='하기';p.onclick=()=>play(lv,'menu');
     const e=document.createElement('button');e.textContent='고치기';e.onclick=()=>openEd(lv.id==='builtin'?{...lv,id:null,name:'장난감 공장 2'}:lv);
     row.append(p,e);d.append(cn,b,row);box.append(d)}
-  $('saveNote').textContent=store.db?'만든 맵은 클로드 계정에 저장돼요. 다른 기기에서도 보여요.':'만든 맵은 이 브라우저에 저장돼요.'}
+  $('saveNote').textContent=store.db?'만든 맵은 모든 기기에서 보여요.':'만든 맵은 이 브라우저에 저장돼요.'}
 function hero(){const cn=$('hero'),w=cn.clientWidth,h=cn.clientHeight;if(!w||!h)return;const W2=Math.round(w*dpr),H2=Math.round(h*dpr);if(cn.width!==W2||cn.height!==H2){cn.width=W2;cn.height=H2}
   const c=cn.getContext('2d'),VW=8,VH=4.6,k=Math.min(W2/VW,H2/VH),t=G.t;
   c.setTransform(1,0,0,1,0,0);c.fillStyle='#070d12';c.fillRect(0,0,W2,H2);c.setTransform(k,0,0,k,(W2-VW*k)/2,(H2-VH*k)/2);
@@ -563,15 +595,20 @@ function applyNames(v){if(!v)return;const f=(n,d)=>String(n||'').trim().slice(0,
   HEROES.forEach((H,i)=>H.n=f((v.h||[])[i],NM0.h[i]));DEF_MONS.forEach((m,i)=>m.name=f((v.m||[])[i],NM0.m[i]))}
 const curNames=()=>({h:HEROES.map(H=>H.n),m:DEF_MONS.map(m=>m.name)});
 try{applyNames(JSON.parse(localStorage.getItem('tf-names')||'null'))}catch(e){}
-async function loadNames(){try{const s=await store.db.doc('cfg/names').get();if(s.exists){applyNames(s.data());try{localStorage.setItem('tf-names',JSON.stringify(curNames()))}catch(e){}buildHeroes()}}catch(e){}}
-function openAdm(){const box=$('admList');box.textContent='';
+function watchNames(){store.db.watch('cfg/names',v=>{if(!v)return;applyNames(v);try{localStorage.setItem('tf-names',JSON.stringify(curNames()))}catch(e){}buildHeroes();if(G.scr==='edit')buildTools()})}
+let admOK=!ADMIN_HASH;
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function admTry(){let ok=false;try{ok=await sha('tf:'+$('admPin').value.trim())===ADMIN_HASH}catch(e){}$('admPin').value='';
+  if(ok){admOK=true;openAdm()}else $('admMsg').textContent='번호가 달라요.'}
+function openAdm(){const lock=!admOK;for(const id of['admBody','admSave','admReset'])$(id).hidden=lock;$('admLock').hidden=!lock;$('admp').hidden=false;
+  if(lock){$('admMsg').textContent='';return}const box=$('admList');box.textContent='';
   const head=t=>{const h=document.createElement('h3');h.textContent=t;box.append(h)};
   const row=(lab,val,id,draw)=>{const d=document.createElement('div'),cn=document.createElement('canvas');cn.width=cn.height=96;const c=cn.getContext('2d');c.setTransform(96,0,0,96,0,0);draw(c);
     const inp=document.createElement('input');inp.id=id;inp.maxLength=8;inp.value=val;inp.setAttribute('aria-label',lab);d.append(cn,inp);box.append(d)};
   head('주인공');HEROES.forEach((H,i)=>row(`주인공 ${i+1} 이름`,H.n,'an'+i,c=>kid(c,.5,.62,0,1,0,i)));
   head('괴물');DEF_MONS.forEach((m,i)=>row(`괴물 ${i+1} 이름`,m.name,'am'+i,c=>{c.translate(.1,.18);c.scale(.8,.8);mon(c,.5,.5,0,1,m,0,false)}));
-  $('admMsg').textContent=store.db?'상엽 계정으로 저장하면 모든 폰에 바뀌어요.':'저장하면 이 폰에서 바뀌어요.';$('admp').hidden=false}
-async function saveAdm(){applyNames({h:HEROES.map((_,i)=>$('an'+i).value),m:DEF_MONS.map((_,i)=>$('am'+i).value)});const v=curNames();
+  $('admMsg').textContent=store.db?'저장하면 모든 폰에 바뀌어요.':'저장하면 이 폰에서 바뀌어요.'}
+async function saveAdm(){if(!admOK)return;applyNames({h:HEROES.map((_,i)=>$('an'+i).value),m:DEF_MONS.map((_,i)=>$('am'+i).value)});const v=curNames();
   try{localStorage.setItem('tf-names',JSON.stringify(v))}catch(e){}let ok=false;if(store.db){try{await store.db.doc('cfg/names').set(v);ok=true}catch(e){}}
   HEROES.forEach((H,i)=>$('an'+i).value=H.n);DEF_MONS.forEach((m,i)=>$('am'+i).value=m.name);buildHeroes();
   $('admMsg').textContent=ok?'저장했어요! 모든 폰에 바뀌어요.':'이 폰에 저장했어요.'}
@@ -588,6 +625,45 @@ function resizeMap(W,H){W=Math.max(8,Math.min(40,W));H=Math.max(8,Math.min(40,H)
     if(t==='E'&&(x===0||y===0||x===oW-1||y===oH-1)){const nx=x===oW-1?W-1:x===0?0:cl(x,1,W-2),ny=y===oH-1?H-1:y===0?0:cl(y,1,H-2);n[ny][nx]='E'}
     else if('PEMNKoSB'.includes(t)&&x>0&&y>0&&x<oW-1&&y<oH-1&&(x>=W-1||y>=H-1))lost++}
   E.m=n;E.dirty=true;drawEd();sizeUI();msg(lost?'작아져서 밖으로 나간 것이 있어요. 맵을 다시 봐요':'')}
+
+/* ---------- editor: random map ---------- */
+function randMap(W,H){const rnd=n=>Math.random()*n|0,area=(W-2)*(H-2);
+  for(let tries=0;tries<40;tries++){
+    const m=[];for(let y=0;y<H;y++){const r=[];for(let x=0;x<W;x++)r.push(x===0||y===0||x===W-1||y===H-1?'#':'.');m.push(r)}
+    // rooms: split with a wall, leave a gap, repeat (an opening in the parent wall stays open)
+    const div=(x0,y0,x1,y1)=>{const w=x1-x0+1,h=y1-y0+1;if(w*h<(Math.random()<.5?50:90))return;
+      const hor=h>w*1.2||(w<=h*1.2&&Math.random()<.5);
+      if(hor){if(h<7)return;const y=y0+3+rnd(h-6),gw=w>=8?2:1,gx=x0+rnd(w-gw+1);for(let x=x0;x<=x1;x++)m[y][x]='#';for(let i=0;i<gw;i++)m[y][gx+i]='.';
+        if(m[y][x0-1]!=='#')m[y][x0]='.';if(m[y][x1+1]!=='#')m[y][x1]='.';div(x0,y0,x1,y-1);div(x0,y+1,x1,y1)}
+      else{if(w<7)return;const x=x0+3+rnd(w-6),gh=h>=8?2:1,gy=y0+rnd(h-gh+1);for(let y=y0;y<=y1;y++)m[y][x]='#';for(let i=0;i<gh;i++)m[gy+i][x]='.';
+        if(m[y0-1][x]!=='#')m[y0][x]='.';if(m[y1+1][x]!=='#')m[y1][x]='.';div(x0,y0,x-1,y1);div(x+1,y0,x1,y1)}};
+    div(1,1,W-2,H-2);
+    const fl=()=>{const a=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(m[y][x]==='.')a.push([x,y]);return a};
+    const conn=()=>{const a=fl();if(!a.length)return false;const seen=new Set([a[0][1]*W+a[0][0]]),q=[a[0]];
+      while(q.length){const[x,y]=q.pop();for(const[dx,dy]of D){const nx=x+dx,ny=y+dy,k=ny*W+nx;if(m[ny][nx]==='.'&&!seen.has(k)){seen.add(k);q.push([nx,ny])}}}return seen.size===a.length};
+    const tryPut=(cells,t)=>{if(!cells.every(([x,y])=>x>0&&y>0&&x<W-1&&y<H-1&&m[y][x]==='.'))return false;cells.forEach(([x,y])=>m[y][x]=t);if(conn())return true;cells.forEach(([x,y])=>m[y][x]='.');return false};
+    const SH=[[2,1],[1,2],[2,2],[3,1],[1,3],[4,1],[2,3]];
+    for(let n=Math.round(area/50),k=0;n>0&&k<300;k++){const[sw,sh]=SH[rnd(SH.length)],x=1+rnd(W-2),y=1+rnd(H-2),c=[];for(let j=0;j<sh;j++)for(let i=0;i<sw;i++)c.push([x+i,y+j]);if(tryPut(c,'S'))n--}
+    for(let n=Math.max(2,Math.round(area/40)),k=0;n>0&&k<300;k++)if(tryPut([[1+rnd(W-2),1+rnd(H-2)]],'B'))n--;
+    // me in a random corner, door on the edge far from me
+    const F0=fl(),cx=rnd(2)?1:W-2,cy=rnd(2)?1:H-2;F0.sort((a,b)=>Math.hypot(a[0]-cx,a[1]-cy)-Math.hypot(b[0]-cx,b[1]-cy));const[px,py]=F0[rnd(Math.min(3,F0.length))];
+    const dist=new Int16Array(W*H).fill(-1),q=[[px,py]];dist[py*W+px]=0;
+    for(let i=0;i<q.length;i++){const[x,y]=q[i];for(const[dx,dy]of D){const nx=x+dx,ny=y+dy;if(m[ny][nx]!=='.'||dist[ny*W+nx]>=0)continue;dist[ny*W+nx]=dist[y*W+x]+1;q.push([nx,ny])}}
+    const dd=c=>dist[c[1]*W+c[0]];
+    const ex=[];for(let y=1;y<H-1;y++)ex.push([0,y,1,y],[W-1,y,W-2,y]);for(let x=1;x<W-1;x++)ex.push([x,0,x,1],[x,H-1,x,H-2]);
+    const ec=ex.filter(e=>m[e[3]][e[2]]==='.'&&dd([e[2],e[3]])>0).sort((a,b)=>dd([b[2],b[3]])-dd([a[2],a[3]]));if(!ec.length)continue;
+    const e=ec[rnd(Math.min(4,ec.length))];m[e[1]][e[0]]='E';m[py][px]='P';
+    // blocks and monsters spread out, monsters far from me
+    const spread=(n,pool,anch)=>{const out=[];for(let i=0;i<n&&pool.length;i++){const sc=pool.map(c=>[Math.min(...anch.concat(out).map(a=>Math.hypot(a[0]-c[0],a[1]-c[1]))),c]).sort((a,b)=>b[0]-a[0]);
+      const pk=sc[rnd(Math.max(1,Math.ceil(sc.length*.15)))][1];out.push(pk);pool=pool.filter(c=>c!==pk)}return out};
+    const free=fl().filter(c=>dd(c)>0&&Math.abs(c[0]-e[2])+Math.abs(c[1]-e[3])>1);
+    const bl=spread(Math.min(10,Math.max(3,Math.round(area/40))),free.filter(c=>dd(c)>=3),[[px,py]]);bl.forEach(([x,y])=>m[y][x]='o');
+    const rest=free.filter(c=>m[c[1]][c[0]]==='.').sort((a,b)=>dd(b)-dd(a)),nm=area<180?2:3,far=rest.filter(c=>dd(c)>=Math.max(6,dd(rest[0]||[px,py])*.35));
+    spread(nm,far.length>=nm?far:rest.slice(0,nm*3),[[px,py]]).forEach(([x,y],i)=>m[y][x]='MNK'[i]);
+    if(!check(m.map(r=>r.join(''))))return m}
+  return null}
+function randomEd(){const m=randMap(E.m[0].length,E.m.length);if(!m){msg('랜덤 맵을 못 만들었어요. 한 번 더 눌러요');return}
+  E.undo.push(E.m.map(r=>r.join('')));if(E.undo.length>60)E.undo.shift();E.m=m;E.dirty=true;drawEd();msg('랜덤 맵이에요! 또 누르면 다른 맵이 나와요')}
 
 /* ---------- together (room presence) ---------- */
 let room=null,roomTried=false;
@@ -640,13 +716,13 @@ function lbMsg(t){$('lbMsg').textContent=t}
 function openLobby(mode){show('lobby');G.scr='lobby';NET.sig='';if(mode&&!(NET.on&&!NET.host))NET.mode=mode;
   if(NET.on){roomView();return}
   $('lbJoin').hidden=false;$('lbRoom').hidden=true;$('lbTitle').textContent=NET.mode==='vs'?'대결 (Red vs Blue)':'협동';
-  lbMsg(room?'방을 만들거나, 친구가 알려준 방 번호로 들어가요. 4명까지 같이 할 수 있어요.':roomTried?'같이 하기는 claude.ai에 로그인해서 열어야 돼요. 지금은 연결이 안 돼요.':'연결하는 중이에요…');
+  lbMsg(room?'방을 만들거나, 친구가 알려준 방 번호로 들어가요. 4명까지 같이 할 수 있어요.':roomTried?'같이 하기 연결이 안 돼요. 인터넷을 확인하고 다시 열어요.':'연결하는 중이에요…');
   for(const id of['lbMake','lbGo','lbCode'])$(id).disabled=!room}
 function roomView(){$('lbJoin').hidden=true;$('lbRoom').hidden=false;$('lbNum').textContent=NET.code;$('lbHost').hidden=!NET.host;$('lbWait').hidden=NET.host;buildStars();lobbyTick()}
 async function fillMaps(){const list=await store.list();NET.maps=[BUILTIN,...list];const sel=$('lbMap');sel.textContent='';
   NET.maps.forEach((lv,i)=>{const o=document.createElement('option');o.value=i;o.textContent=lv.name;sel.append(o)});pickMap()}
 function pickMap(){const lv=clean(NET.maps[+$('lbMap').value||0]||BUILTIN);NET.map=lv&&{name:lv.name,rows:lv.rows,mons:lv.mons}}
-function enterRoom(code,host){let tm='r';if(!host){const ps=others().filter(p=>p.presence.g===code),nr=ps.filter(p=>tmOk(p.presence.tm)==='r').length;tm=nr>ps.length-nr?'b':'r'}
+function enterRoom(code,host,ps=[]){let tm='r';if(!host){const nr=ps.filter(p=>tmOk(p.presence.tm)==='r').length;tm=nr>ps.length-nr?'b':'r'}
   Object.assign(NET,{on:true,host,code,tm,st:'lobby',gid:'',res:null,dif:ME.dif,miss:0,sig:''});R.clear();if(host)fillMaps();roomView();pub()}
 function seg(a,b,first){$(a).className=first?'sel':'';$(b).className=first?'':'sel'}
 function lobbyTick(){if(!NET.on)return;const ms=mates(),hp=NET.host?null:hostPeer(),q=hp?hp.presence:null;
@@ -670,7 +746,8 @@ function buildStars(){for(const id of['stars','lbStars']){const box=$(id);box.te
 function mockRoom(){const bc=new BroadcastChannel('tf-mock'),me=Math.random().toString(36).slice(2,9),ps=new Map();let mine={};
   const send=()=>bc.postMessage({peer:me,p:mine});bc.onmessage=e=>{const d=e.data;if(d&&d.peer)ps.set(d.peer,{p:d.p,t:Date.now()})};setInterval(send,700);
   return{presence(p){mine={...mine};for(const k in p){if(p[k]===null)delete mine[k];else mine[k]=p[k]}send();return Promise.resolve()},
-    peers(){const now=Date.now();return[{peer:me,isMe:true,sameTab:true,presence:mine},...[...ps].filter(([,v])=>now-v.t<3000).map(([k,v])=>({peer:k,isMe:false,sameTab:false,presence:v.p}))]}}}
+    peers(){const now=Date.now();return[{peer:me,isMe:true,sameTab:true,presence:mine},...[...ps].filter(([,v])=>now-v.t<3000).map(([k,v])=>({peer:k,isMe:false,sameTab:false,presence:v.p}))]},
+    peek(c){return Promise.resolve(this.peers().filter(p=>!p.sameTab&&p.presence&&p.presence.g===c))}}}
 
 /* ---------- events ---------- */
 $('myName').oninput=e=>{ME.nm=e.target.value.trim().slice(0,8);saveMe()};
@@ -679,15 +756,18 @@ $('lbBack').onclick=leaveRoom;
 $('lbMap').onchange=pickMap;
 $('lbC').onclick=()=>{NET.mode='coop';NET.sig='';lobbyTick()};$('lbV').onclick=()=>{NET.mode='vs';NET.sig='';lobbyTick()};
 $('tmR').onclick=()=>{NET.tm='r';NET.sig='';lobbyTick();pub()};$('tmB').onclick=()=>{NET.tm='b';NET.sig='';lobbyTick();pub()};
-$('lbMake').onclick=()=>{if(!room)return;let code;do code=String(1000+Math.random()*9000|0);while(others().some(p=>p.presence.g===code));enterRoom(code,true)};
-$('lbGo').onclick=()=>{if(!room)return;const code=$('lbCode').value.trim();if(!/^\d{4}$/.test(code)){lbMsg('방 번호 4자리를 넣어요');return}
-  const ps=others().filter(p=>p.presence.g===code);if(!ps.some(p=>p.presence.host===1)){lbMsg('그 번호의 방이 없어요. 번호를 다시 봐요');return}
-  if(ps.length>=4){lbMsg('방이 꽉 찼어요. 4명까지예요');return}enterRoom(code,false)};
+async function peekR(code){const b=['lbMake','lbGo'];b.forEach(id=>$(id).disabled=true);try{return await room.peek(code)}catch(e){lbMsg('연결이 안 돼요. 인터넷을 확인해요');return null}finally{b.forEach(id=>$(id).disabled=false)}}
+$('lbMake').onclick=async()=>{if(!room)return;let code,ps;for(let i=0;i<8;i++){code=String(1000+Math.random()*9000|0);ps=await peekR(code);if(!ps)return;if(!ps.length)break}if(G.scr==='lobby'&&!NET.on)enterRoom(code,true)};
+$('lbGo').onclick=async()=>{if(!room)return;const code=$('lbCode').value.trim();if(!/^\d{4}$/.test(code)){lbMsg('방 번호 4자리를 넣어요');return}
+  const ps=await peekR(code);if(!ps||G.scr!=='lobby'||NET.on)return;if(!ps.some(p=>p.presence.host===1)){lbMsg('그 번호의 방이 없어요. 번호를 다시 봐요');return}
+  if(ps.length>=4){lbMsg('방이 꽉 찼어요. 4명까지예요');return}enterRoom(code,false,ps)};
 $('lbStart').onclick=()=>{if(!NET.host)return;lobbyTick();const c=NET.cnt||{r:1,b:0,n:1};
   if(NET.mode==='vs'&&(c.r<1||c.b<1||c.r>2||c.b>2)){lbMsg('대결은 Red팀과 Blue팀에 1~2명씩 있어야 해요. 팀을 바꿔 줘요.');return}
   pickMap();if(!NET.map)return;NET.gid=Math.random().toString(36).slice(2,10);NET.st='play';NET.res=null;NET.tg=newTG();R.clear();
   play(clean(NET.map),'net',{mode:NET.mode,dif:NET.dif,tm:NET.mode==='vs'?NET.tm:'c',seed:NET.gid});pub()};
 $('new').onclick=newMap;
+$('newR').onclick=()=>{const m=randMap(14,20)||newMap();if(!m)return;openEd({id:null,name:'랜덤 맵',rows:m.map(r=>r.join('')),mons:DEF_MONS});msg('랜덤 맵이에요! 랜덤을 또 누르면 다른 맵이 나와요')};
+$('edRand').onclick=randomEd;
 $('edName').oninput=e=>{E.name=e.target.value;E.dirty=true};
 edc.addEventListener('pointerdown',e=>{E.undo.push(E.m.map(r=>r.join('')));if(E.undo.length>60)E.undo.shift();E.paint=true;try{edc.setPointerCapture(e.pointerId)}catch(x){}paintAt(e)});
 edc.addEventListener('pointermove',e=>{if(E.paint)paintAt(e)});
@@ -699,7 +779,7 @@ $('edMon').onclick=openMons;
 $('edSize').onclick=()=>{sizeUI();$('sizep').hidden=false};$('szDone').onclick=()=>$('sizep').hidden=true;
 $('swM').onclick=()=>resizeMap(E.m[0].length-1,E.m.length);$('swP').onclick=()=>resizeMap(E.m[0].length+1,E.m.length);
 $('shM').onclick=()=>resizeMap(E.m[0].length,E.m.length-1);$('shP').onclick=()=>resizeMap(E.m[0].length,E.m.length+1);
-$('adm').onclick=openAdm;$('admSave').onclick=saveAdm;$('admClose').onclick=()=>$('admp').hidden=true;
+$('adm').onclick=openAdm;$('admSave').onclick=saveAdm;$('admOk').onclick=admTry;$('admPin').onkeydown=e=>{if(e.key==='Enter')admTry()};$('admClose').onclick=()=>$('admp').hidden=true;
 $('admReset').onclick=()=>{NM0.h.forEach((n,i)=>$('an'+i).value=n);NM0.m.forEach((n,i)=>$('am'+i).value=n);$('admMsg').textContent='저장을 누르면 처음 이름으로 돌아가요.'};
 $('monDone').onclick=()=>{$('monp').hidden=true;buildTools();drawEd()};
 $('edDel').onclick=async()=>{if(!await confirmBox(`"${E.name.trim()||'이 맵'}"을(를) 지울까요? 지우면 되돌릴 수 없어요.`))return;if(E.id)await store.del(E.id);E.m=null;show('menu');G.scr='menu';renderMenu()};
@@ -723,13 +803,11 @@ function frame(ts){try{const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts
   if(G.toastT>0){G.toastT-=dt;if(G.toastT<=0)$('toast').classList.remove('show')}}catch(e){console.error(e)}
   requestAnimationFrame(frame)}
 
-const hot=window.claude&&window.claude.hot;
-if(hot&&hot.snapshot)hot.snapshot(()=>({scr:G.scr==='edit'||(G.from==='edit'&&G.scr!=='menu')?'edit':'menu',ed:E.m?{id:E.id,name:E.name,rows:E.m.map(r=>r.join('')),mons:E.mons}:null}));
-function boot(d){resize();buildHeroes();buildStars();$('myName').value=ME.nm;const ed=d&&d.scr==='edit'&&clean(d.ed);if(ed){openEd(ed);E.dirty=true}else{show('menu');G.scr='menu'}renderMenu();requestAnimationFrame(frame)}
-if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data||{});
-(async()=>{try{if(window.claude&&window.claude.use){const d=await window.claude.use('db');if(d){store.db=d;loadNames();if(G.scr==='menu')renderMenu()}}}catch(e){}})();
-(async()=>{try{if(window.claude&&window.claude.use)room=await window.claude.use('room')}catch(e){}
-  if(!room&&/[?&]mock/.test(location.search)&&window.BroadcastChannel){room=mockRoom();window.__t={P,G,NET,R,get items(){return items},get mons(){return mons}}}roomTried=true;if(G.scr==='lobby'&&!NET.on)openLobby()})();
+resize();buildHeroes();buildStars();$('myName').value=ME.nm;show('menu');G.scr='menu';renderMenu();requestAnimationFrame(frame);
+(async()=>{let F=null;try{F=await fbInit()}catch(e){console.warn('firebase',e)}
+  if(F){store.db=fbStore(F);watchNames();if(G.scr==='menu')renderMenu()}
+  if(/[?&]mock/.test(location.search)&&window.BroadcastChannel){room=mockRoom();window.__t={P,G,NET,R,get items(){return items},get mons(){return mons}}}else if(F)room=fbRoom(F);
+  roomTried=true;if(G.scr==='lobby'&&!NET.on)openLobby()})();
 }
 </script>
 </body>

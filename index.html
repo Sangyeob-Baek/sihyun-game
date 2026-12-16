@@ -335,7 +335,7 @@ const store={db:null,
 };
 
 /* ---------- Firebase Realtime Database ---------- */
-const FB_CONFIG=null; // firebaseConfig from the Firebase console (web app)
+const FB_CONFIG={databaseURL:'https://sh-game01-default-rtdb.asia-southeast1.firebasedatabase.app'}; // Realtime Database only needs its URL
 const ADMIN_HASH=''; // sha256 hex of 'tf:'+admin number; '' = no number
 const FBV='13.5.1';
 const wait=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);
@@ -350,6 +350,7 @@ function fbStore(F){const r=p=>F.ref(F.db,p);return{
 function fbRoom(F){const me=Math.random().toString(36).slice(2,10),mine={};let code='',sent={},peers={},off=null,od=null,lastT=0,skew=0;
   F.onValue(F.ref(F.db,'.info/serverTimeOffset'),s=>skew=+s.val()||0);
   const now=()=>Date.now()+skew,path=c=>`rooms/${c}/peers`,live=v=>v&&now()-(+v.t||0)<20000;
+  setInterval(()=>{if(code&&Date.now()-lastT>4000){lastT=Date.now();F.update(F.ref(F.db,`${path(code)}/${me}`),{t:F.serverTimestamp()}).catch(()=>{})}},4000); // heartbeat also in background tabs
   function quit(){if(!code)return;if(off)off();F.remove(F.ref(F.db,`${path(code)}/${me}`)).catch(()=>{});if(od)od.cancel().catch(()=>{});off=od=null;code='';peers={};sent={}}
   return{
     presence(p){for(const k in p){if(p[k]===null)delete mine[k];else mine[k]=p[k]}

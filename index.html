@@ -257,7 +257,7 @@ function door(c,x,y,open){
 function blk(c,x,y,col,bob){c.fillStyle='rgba(0,0,0,.35)';c.beginPath();c.ellipse(x,y+.3,.22,.08,0,0,7);c.fill();y+=bob;
   c.fillStyle=dk(col,.72);c.fillRect(x-.2,y-.1,.4,.3);c.fillStyle=col;c.fillRect(x-.2,y-.2,.4,.26);
   c.fillStyle='rgba(255,255,255,.6)';c.beginPath();c.arc(x-.09,y-.07,.055,0,7);c.arc(x+.09,y-.07,.055,0,7);c.fill()}
-const HEROES=[{n:'시현',b:'#79c07a',l:'#3a3d45',h:'#1c1c22',t:'boy'},{n:'고모부',b:'#3f8f7a',l:'#2c3550',h:'#2a1d14',t:'uncle'},{n:'모자',b:'#79c07a',l:'#3f5fbf',h:'#8a5a32',t:'cap2'},{n:'토끼',b:'#f4a6b8',l:'#ffe2c4',h:'#1c1c22',t:'girl'},{n:'곰돌이',b:'#c9bfae',l:'#c9bfae',h:'#c9bfae',t:'bear'}];
+const HEROES=[{n:'시현',b:'#79c07a',l:'#3a3d45',h:'#1c1c22',t:'boy'},{n:'고모부',b:'#3f8f7a',l:'#2c3550',h:'#2a1d14',t:'uncle'},{n:'모자',b:'#79c07a',l:'#3f5fbf',h:'#8a5a32',t:'cap2'},{n:'토끼',b:'#f4a6b8',l:'#ffe2c4',h:'#1c1c22',t:'girl'},{n:'곰',b:'#c9bfae',l:'#c9bfae',h:'#c9bfae',t:'bear'}];
 const ME=(()=>{try{const v=JSON.parse(localStorage.getItem('tf-me')||'{}'),s=x=>typeof x==='string'?x:'';return{nm:String(v.nm||'').slice(0,8),h:HEROES[v.h]?v.h:0,dif:v.dif>=1&&v.dif<=5?v.dif|0:2,k:s(v.k),p:s(v.p),best:v.best&&typeof v.best==='object'?v.best:{}}}catch(e){return{nm:'',h:0,dif:2,k:'',p:'',best:{}}}})();
 const DIF=[null,{n:'초보',sp:.72,rg:.75,ar:2},{n:'이지',sp:.86,rg:.88,ar:2},{n:'중간',sp:1,rg:1,ar:1},{n:'하드',sp:1.1,rg:1.12,ar:0},{n:'레전드',sp:1.18,rg:1.25,ar:0}];
 const lives=d=>d===5?2:3;

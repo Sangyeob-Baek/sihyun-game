@@ -54,6 +54,7 @@ h2{font-size:22px;font-weight:400;margin:24px 0 10px}
 #toast{position:fixed;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 58px);transform:translateX(-50%);background:rgba(6,12,18,.88);padding:8px 16px;border-radius:14px;font-size:18px;opacity:0;transition:opacity .25s;pointer-events:none;width:max-content;max-width:90vw;text-align:center;z-index:3}
 #toast.show{opacity:1}
 .over{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,12,18,.88);padding:16px;overflow:auto;z-index:5}
+.rank{list-style:none;padding:0;margin:10px 0 0;text-align:left}.rank li{display:flex;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:10px;background:#0b161d;margin-top:6px}.rank li.me{background:var(--acc);color:#2b1d00;font-weight:700}
 .box2{background:var(--card);border-radius:22px;padding:18px;max-width:560px;width:100%}
 .c{text-align:center}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
@@ -124,6 +125,7 @@ button:disabled{opacity:.4}
     <button class="p" id="new">+ 새 맵 만들기</button>
     <button class="y" id="newR">랜덤 맵 만들기</button>
     <p class="note" id="saveNote"></p>
+    <button class="y" id="rank">순위 보기</button>
     <button id="adm">관리자</button>
   </div>
 </section>
@@ -167,7 +169,8 @@ button:disabled{opacity:.4}
   <div id="toast"></div>
 </section>
 
-<div id="end" class="over" hidden><div class="box2 c"><h1 id="endT"></h1><p id="endP"></p><div class="row"><button class="y" id="again">다시 하기</button><button id="back">메뉴로</button></div></div></div>
+<div id="lbd" class="over" hidden><div class="box2"><h1>순위</h1><select id="lbdMap" aria-label="맵 고르기"></select><div class="stars" id="lbdDif" style="margin:10px 0 0"></div><ol id="lbdList" class="rank"></ol><p class="note" id="lbdMsg"></p><div class="row"><button id="lbdX">닫기</button></div></div></div>
+<div id="end" class="over" hidden><div class="box2 c"><h1 id="endT"></h1><p id="endP"></p><ol id="endRank" class="rank"></ol><div class="row"><button class="y" id="again">다시 하기</button><button id="back">메뉴로</button></div></div></div>
 
 <div id="monp" class="over" hidden><div class="box2">
   <h2 style="margin:0">괴물 꾸미기</h2>
@@ -498,9 +501,10 @@ function render(){
     c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=3*dpr;c.beginPath();c.arc(joy.ox*dpr,joy.oy*dpr,R,0,7);c.stroke();
     c.fillStyle='rgba(255,255,255,.45)';c.beginPath();c.arc((joy.ox+jx*s)*dpr,(joy.oy+jy*s)*dpr,20*dpr,0,7);c.fill()}
 }
-function end(win,m){G.scr='end';joy=null;$('end').hidden=false;$('again').hidden=G.from==='net';G.toastT=0;$('toast').classList.remove('show');
+function end(win,m){G.scr='end';$('endRank').textContent='';joy=null;$('end').hidden=false;$('again').hidden=G.from==='net';G.toastT=0;$('toast').classList.remove('show');
   if(G.from==='net'){showRes(m);$('back').textContent='방으로';return}
   if(win){sfx('win');const k=`${L.id||'x'}_${G.dif}`,best=+ME.best[k]||0,nb=!best||P.et<best;if(nb){ME.best[k]=P.et;saveMe()}
+    if(G.from!=='edit'&&LB.ok(L.id)){const id=L.id,d=G.dif;(nb?LB.put(id,d,P.et):Promise.resolve()).then(()=>LB.top(id,d)).then(r=>{if(r&&G.scr==='end')rankList($('endRank'),r,5)}).catch(()=>{})}
     $('endT').textContent='탈출 성공!';$('endP').textContent=`${P.et}초 만에 탈출했어요 (${DIF[G.dif].n} ${'★'.repeat(G.dif)})`+(nb?'\n새 기록!':`\n최고 기록 ${best}초`)}
   else{$('endT').textContent='모두 잡혀버렸어요';$('endP').textContent=`마지막엔 ${m.name}한테 잡혔어요. 블록 ${items.filter(i=>i.got).length}개를 모았어요.`}
   $('back').textContent=G.from==='edit'?'맵 고치기':'메뉴로'}
@@ -620,7 +624,7 @@ async function doLogin(){const nm=$('lgName').value.trim().slice(0,8),pin=$('lgP
   catch(e){say2('연결이 안 돼요. 인터넷을 확인해요')}finally{$('lgGo').disabled=false}}
 async function syncAcc(){if(!ME.k)return;try{const v=await ACC.get(ME.k);if(v&&v.p!==ME.p){logout();return}if(v){useAcc(v);buildHeroes();buildStars()}saveMe()}catch(e){}}
 function logout(){Object.assign(ME,{nm:'',k:'',p:'',best:{}});try{localStorage.setItem('tf-me',JSON.stringify(ME))}catch(e){}show('login');G.scr='login'}
-function toMenu(){$('meNm').textContent=ME.nm;buildHeroes();buildStars();show('menu');G.scr='menu';renderMenu()}
+function toMenu(){lbPushAll();$('meNm').textContent=ME.nm;buildHeroes();buildStars();show('menu');G.scr='menu';renderMenu()}
 
 /* ---------- admin: names ---------- */
 const NM0={h:HEROES.map(H=>H.n),m:DEF_MONS.map(m=>m.name)};
@@ -836,9 +840,27 @@ function frame(ts){try{const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts
   if(G.toastT>0){G.toastT-=dt;if(G.toastT<=0)$('toast').classList.remove('show')}}catch(e){console.error(e)}
   requestAnimationFrame(frame)}
 
+/* ---------- leaderboard: lb/<map id>_<difficulty>/<account key> = {nm,t,at}; solo escapes only ---------- */
+const LB={ok:id=>typeof id==='string'&&id!=='x'&&/^[a-z0-9]{1,32}$/.test(id),
+  async put(id,d,t){if(!store.db||!ME.k||!LB.ok(id))return;try{await store.db.doc(`lb/${id}_${d}/${ME.k}`).set({nm:ME.nm,t,at:Date.now()})}catch(e){}},
+  async top(id,d){if(!store.db||!LB.ok(id))return null;const v=await store.db.doc(`lb/${id}_${d}`).get()||{};
+    return Object.entries(v).map(([k,x])=>({k,nm:String(x&&x.nm||'?').slice(0,8),t:+(x&&x.t)})).filter(x=>x.t>0).sort((a,b)=>a.t-b.t)}};
+function addRank(box,i,r){const li=document.createElement('li');if(r.k===ME.k)li.className='me';const a=document.createElement('span');a.textContent=`${i+1}. ${r.nm}`;const b=document.createElement('span');b.textContent=`${r.t}초`;li.append(a,b);box.append(li)}
+function rankList(box,rows,n=10){box.textContent='';const mi=rows.findIndex(r=>r.k===ME.k);rows.slice(0,n).forEach((r,i)=>addRank(box,i,r));if(mi>=n)addRank(box,mi,rows[mi])}
+async function lbPushAll(){if(!store.db||!ME.k)return;for(const k in ME.best){const m=/^([a-z0-9]{1,32})_([1-5])$/.exec(k);if(m)await LB.put(m[1],+m[2],+ME.best[k])}}
+let lbdDif=2;
+async function openRank(){lbdDif=ME.dif;$('lbd').hidden=false;const sel=$('lbdMap');sel.textContent='';
+  for(const m of[BUILTIN,...await store.list()]){if(!LB.ok(m.id))continue;const o=document.createElement('option');o.value=m.id;o.textContent=m.name;sel.append(o)}drawRank()}
+async function drawRank(){const box=$('lbdDif');box.textContent='';
+  for(let i=1;i<=5;i++){const b=document.createElement('button');b.className=i===lbdDif?'sel':'';const s=document.createElement('span');s.textContent=DIF[i].n;const k=document.createElement('small');k.textContent='★'.repeat(i);b.append(s,k);b.onclick=()=>{lbdDif=i;drawRank()};box.append(b)}
+  const ol=$('lbdList'),msg=$('lbdMsg'),id=$('lbdMap').value,d=lbdDif;ol.textContent='';
+  if(!store.db){msg.textContent='인터넷에 연결되면 순위가 보여요.';return}msg.textContent='불러오는 중이에요…';
+  try{const rows=await LB.top(id,d)||[];if(id!==$('lbdMap').value||d!==lbdDif)return;rankList(ol,rows);
+    msg.textContent=rows.length?'혼자 하기로 탈출한 시간이에요. 빠를수록 위예요.':'아직 기록이 없어요. 첫 번째로 탈출해 봐요!'}catch(e){msg.textContent='연결이 안 돼요. 인터넷을 확인해요'}}
+$('rank').onclick=openRank;$('lbdX').onclick=()=>$('lbd').hidden=true;$('lbdMap').onchange=drawRank;
 resize();if(ME.k)toMenu();else{show('login');G.scr='login'}requestAnimationFrame(frame);
 (async()=>{let F=null;try{F=await wait(fbInit(),10000)}catch(e){console.warn('firebase',e)}
-  if(F){store.db=fbStore(F);watchNames();syncAcc();if(G.scr==='menu')renderMenu()}fbDone();
+  if(F){store.db=fbStore(F);watchNames();syncAcc().then(lbPushAll);if(G.scr==='menu')renderMenu()}fbDone();
   if(/[?&]mock/.test(location.search)&&window.BroadcastChannel){room=mockRoom();window.__t={P,G,NET,R,get items(){return items},get mons(){return mons}}}else if(F)room=fbRoom(F);
   roomTried=true;if(G.scr==='lobby'&&!NET.on)openLobby()})();
 }

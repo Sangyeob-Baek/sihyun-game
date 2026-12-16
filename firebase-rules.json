@@ -31,6 +31,15 @@
         ".write": "$k.matches(/^[0-9a-f]{24}$/) && newData.exists() && (!data.exists() || newData.child('p').val() === data.child('p').val())",
         ".validate": "newData.hasChildren(['nm', 'p', 'h', 'dif']) && newData.child('nm').isString() && newData.child('nm').val().length <= 8 && newData.child('p').isString() && newData.child('p').val().length === 64"
       }
+    },
+    "lb": {
+      "$b": {
+        ".read": "$b.matches(/^[a-z0-9]{1,32}_[1-5]$/)",
+        "$k": {
+          ".write": "$b.matches(/^[a-z0-9]{1,32}_[1-5]$/) && $k.matches(/^[0-9a-f]{24}$/) && newData.exists() && (!data.exists() || newData.child('t').val() < data.child('t').val())",
+          ".validate": "newData.hasChildren(['nm', 't']) && newData.child('nm').isString() && newData.child('nm').val().length <= 8 && newData.child('t').isNumber() && newData.child('t').val() > 0"
+        }
+      }
     }
   }
 }

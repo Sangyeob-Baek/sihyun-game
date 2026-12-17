@@ -96,6 +96,7 @@ button:disabled{opacity:.4}
 .stars button.sel{background:var(--acc);color:#2b1d00}.stars button.sel small{color:#7a4b00}
 #endP{white-space:pre-line}
 .who{flex:1;font-size:22px;color:var(--acc);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#meNm{cursor:pointer;text-decoration:underline dotted 2px;text-underline-offset:5px}
 .onl{display:grid;gap:6px;margin-top:8px}.onl div{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:4px 6px 4px 10px}
 .onl canvas{width:40px;height:40px;flex:none}.onl span{flex:1;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.onl small{color:#9fb6c0;font-size:13px}.onl button{min-width:92px}
 #login .seg{margin:14px 0 8px}
@@ -123,7 +124,7 @@ button:disabled{opacity:.4}
     <h1>시현의 장난감 공장</h1>
     <p class="sub">블록을 모두 모으고 노란 문으로 탈출해요. 괴물이 오면 상자에 숨어요!</p>
     <h2>내 캐릭터</h2>
-    <div class="bar"><span id="meNm" class="who"></span><button id="logout">로그아웃</button></div>
+    <div class="bar"><span id="meNm" class="who" role="button" tabindex="0" title="눌러서 닉네임 바꾸기"></span><button id="logout">로그아웃</button></div>
     <div id="heroes" class="heroes"></div>
     <h2>모드</h2>
     <div class="seg"><button class="sel" id="mdS">싱글</button><button id="mdC">협동</button><button id="mdV">대결</button></div>
@@ -217,6 +218,7 @@ button:disabled{opacity:.4}
 </div></div>
 
 <div id="invp" class="over" hidden><div class="box2 c"><canvas id="invH" style="width:72px;height:72px"></canvas><p id="invT" style="font-size:22px;margin:6px 0 0"></p><p class="note" id="invS"></p><div class="row"><button class="y" id="invY">들어가기</button><button id="invN">다음에</button></div></div></div>
+<div id="nmd" class="over" hidden><div class="box2"><h1>닉네임 바꾸기</h1><p class="note">새 닉네임을 넣고 "바꾸기"를 눌러요. 비밀번호는 그대로예요.</p><input id="nmIn" maxlength="8" placeholder="새 닉네임 (8글자까지)" aria-label="새 닉네임" autocomplete="off"><p class="note" id="nmMsg"></p><div class="row"><button id="nmR">닉네임 초기화</button><button class="y" id="nmY">바꾸기</button><button id="nmX">닫기</button></div></div></div>
 <div id="dlg" class="over" hidden><div class="box2 c"><p id="dlgT" style="font-size:20px"></p><div class="row"><button class="p" id="dlgY">지울래요</button><button id="dlgN">아니요</button></div></div></div>
 
 <script>
@@ -670,6 +672,12 @@ let fbDone;const fbReady=new Promise(r=>fbDone=r);
 function useAcc(v){ME.h=HEROES[v.h]?v.h:0;ME.dif=v.dif>=1&&v.dif<=5?v.dif|0:2;const b={};if(v.best&&typeof v.best==='object')for(const k in v.best)if(+v.best[k]>0)b[k]=+v.best[k];
   for(const k in ME.best)if(!b[k]||ME.best[k]<b[k])b[k]=ME.best[k];ME.best=b}
 const accKey=async nm=>(await sha('tf-acc:'+nm.toLowerCase())).slice(0,24);
+/* a changed nickname keeps the account key: nick/<key of new name> = {to: account key} */
+const NICK={local(){try{return JSON.parse(localStorage.getItem('tf-nick')||'{}')}catch(e){return{}}},
+  async get(k){if(store.db)return await store.db.doc('nick/'+k).get();return this.local()[k]||null},
+  async set(k,v){const a=this.local();a[k]=v;try{localStorage.setItem('tf-nick',JSON.stringify(a))}catch(e){}if(store.db)await store.db.doc('nick/'+k).set(v)}};
+async function findAcc(nm){const n=await accKey(nm);let v=await ACC.get(n);if(v)return{n,k:n,v};const a=await NICK.get(n);
+  if(a&&/^[0-9a-f]{24}$/.test(a.to)){v=await ACC.get(a.to);if(v)return{n,k:a.to,v}}return{n,k:n,v:null}}
 let lgUp=false;
 function lgMode(up){lgUp=up;seg('lgIn','lgUp',!up);$('lgAgain').hidden=!up;$('lgGo').textContent=up?'가입하기':'들어가기';$('lgPin2').value='';$('lgMsg').textContent='';
   $('lgSub').textContent=up?'새 닉네임과 비밀번호 4자리를 정해요. 비밀번호는 꼭 기억해요.':'닉네임과 비밀번호 4자리를 넣어요. 처음이면 위에서 "처음이에요"를 눌러요.'}
@@ -677,16 +685,32 @@ async function doLogin(){const nm=$('lgName').value.trim().slice(0,8),pin=$('lgP
   if(!nm){say2('닉네임을 넣어요');return}if(!/^\d{4}$/.test(pin)){say2('비밀번호는 숫자 4자리예요');return}
   if(lgUp&&$('lgPin2').value.trim()!==pin){say2('두 비밀번호가 달라요. 다시 넣어요');return}
   $('lgGo').disabled=true;say2('확인하는 중이에요…');
-  try{await fbReady;const k=await accKey(nm),ph=await sha(`tf-pin:${k}:${pin}`),v=await ACC.get(k);
+  try{await fbReady;const{k,v}=await findAcc(nm),ph=await sha(`tf-pin:${k}:${pin}`);
     if(lgUp&&v){say2('이미 있는 닉네임이에요. 다른 닉네임을 써요');return}
     if(!lgUp&&!v){say2('없는 닉네임이에요. 처음이면 위에서 "처음이에요"를 눌러 가입해요');return}
     if(v&&v.p!==ph){say2('비밀번호가 달라요');return}
-    ME.best={};if(v)useAcc(v);Object.assign(ME,{nm,k,p:ph});
+    ME.best={};if(v)useAcc(v);Object.assign(ME,{nm:v&&typeof v.nm==='string'&&v.nm?v.nm.slice(0,8):nm,k,p:ph});
     if(lgUp){try{await ACC.set(k,accVal())}catch(e){Object.assign(ME,{nm:'',k:'',p:''});say2('이미 있는 닉네임이에요. 다른 닉네임을 써요');return}}
     saveMe();$('lgPin').value='';$('lgPin2').value='';say2('');toMenu()}
   catch(e){say2('연결이 안 돼요. 인터넷을 확인해요')}finally{$('lgGo').disabled=false}}
-async function syncAcc(){if(!ME.k)return;try{const v=await ACC.get(ME.k);if(v&&v.p!==ME.p){logout();return}if(v){useAcc(v);buildHeroes();buildStars()}saveMe()}catch(e){}}
+async function syncAcc(){if(!ME.k)return;try{const v=await ACC.get(ME.k);if(v&&v.p!==ME.p){logout();return}if(v){useAcc(v);if(typeof v.nm==='string'&&v.nm){ME.nm=v.nm.slice(0,8);$('meNm').textContent=ME.nm}buildHeroes();buildStars()}saveMe()}catch(e){}}
 function logout(){onlStop();Object.assign(ME,{nm:'',k:'',p:'',best:{}});try{localStorage.setItem(MEK,JSON.stringify(ME))}catch(e){}show('login');G.scr='login'}
+/* change nickname: same account and records, the new name points to it */
+const RN_A=['용감한','씩씩한','빠른','졸린','배고픈','신난','조용한','멋진','반짝','행복한','꼬마','튼튼한'],
+  RN_B=['토끼','곰돌이','고양이','강아지','펭귄','다람쥐','공룡','여우','판다','오리','기린','사자'];
+const nmSay=t=>$('nmMsg').textContent=t;
+function openNm(){if(!ME.k)return;$('nmIn').value=ME.nm;nmSay('');$('nmd').hidden=false}
+async function nmFree(nm){const{k,v}=await findAcc(nm);return!v||k===ME.k}
+async function nmRand(){const b=$('nmR');b.disabled=true;nmSay('찾는 중이에요…');
+  try{for(let i=0;i<8;i++){const r=a=>a[Math.random()*a.length|0],nm=(r(RN_A)+r(RN_B)+(10+Math.random()*90|0)).slice(0,8);
+      if(await nmFree(nm)){$('nmIn').value=nm;nmSay('마음에 들면 "바꾸기"를 눌러요. 또 누르면 다른 이름이 나와요');return}}
+    nmSay('한 번 더 눌러요')}catch(e){nmSay('연결이 안 돼요. 인터넷을 확인해요')}finally{b.disabled=false}}
+async function nmSave(){const nm=$('nmIn').value.trim().slice(0,8);if(!nm){nmSay('새 닉네임을 넣어요');return}if(nm===ME.nm){$('nmd').hidden=true;return}
+  $('nmY').disabled=true;nmSay('확인하는 중이에요…');
+  try{await fbReady;const{n,k,v}=await findAcc(nm);if(v&&k!==ME.k){nmSay('이미 있는 닉네임이에요. 다른 닉네임을 써요');return}
+    if(n!==ME.k&&!v)try{await NICK.set(n,{to:ME.k,t:Date.now()})}catch(e){nmSay('이미 있는 닉네임이에요. 다른 닉네임을 써요');return}
+    ME.nm=nm;saveMe();$('meNm').textContent=nm;onlPing();LB.rename();$('nmd').hidden=true;say(`이제 "${nm}"예요`)}
+  catch(e){nmSay('연결이 안 돼요. 인터넷을 확인해요')}finally{$('nmY').disabled=false}}
 function toMenu(){lbPushAll();onlStart();$('meNm').textContent=ME.nm;buildHeroes();buildStars();show('menu');G.scr='menu';renderMenu()}
 
 /* ---------- admin: names ---------- */
@@ -889,8 +913,7 @@ async function invite(k,nm){if(!ONL.soc||!ME.k||k===ME.k)return;
     ivSay(`${nm}에게 초대를 보냈어요. ${liveOn(ONL.list[k])?'들어오기를 기다려요':`${jo(nm,'은','는')} 지금 안 들어와 있어요. 5분 안에 들어오면 초대가 보여요`}`)}
   catch(e){ivSay('초대를 못 보냈어요. 인터넷을 확인해요')}}
 async function inviteName(inp){const nm=$(inp).value.trim().slice(0,8);if(!nm){ivSay('초대할 닉네임을 넣어요');return}if(!ONL.soc){ivSay('인터넷에 연결되면 초대할 수 있어요');return}
-  const k=await accKey(nm);if(k===ME.k){ivSay('나 자신은 초대할 수 없어요');return}
-  let v;try{v=await ACC.get(k)}catch(e){ivSay('연결이 안 돼요. 인터넷을 확인해요');return}if(!v){ivSay(`"${nm}" 닉네임은 없어요. 다시 봐요`);return}
+  let k,v;try{({k,v}=await findAcc(nm))}catch(e){ivSay('연결이 안 돼요. 인터넷을 확인해요');return}if(k===ME.k){ivSay('나 자신은 초대할 수 없어요');return}if(!v){ivSay(`"${nm}" 닉네임은 없어요. 다시 봐요`);return}
   $(inp).value='';await invite(k,String(v.nm||nm).slice(0,8))}
 function checkInv(){if(!ONL.soc||!ME.k||!$('invp').hidden||(ONL.scr!=='menu'&&ONL.scr!=='lobby')||G.scr==='end')return;
   const now=ONL.soc.now();let best=null;
@@ -971,6 +994,8 @@ function frame(ts){try{const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts
 const LB={ok:id=>typeof id==='string'&&id!=='x'&&/^[a-z0-9]{1,32}$/.test(id),
   async put(id,d,t,md='',key=ME.k,nm=ME.nm,ks){if(!store.db||!key||!LB.ok(id))return;const p=`lb/${id}_${d}${md}/${key}`;
     try{const o=await store.db.doc(p).get();if(o&&+o.t>0&&+o.t<=t)return;const v={nm,t,at:Date.now()};if(ks)v.ks=ks;await store.db.doc(p).set(v)}catch(e){}},
+  async rename(){if(!store.db||!ME.k)return;for(const b in ME.best){if(!/^[a-z0-9]{1,32}_[1-5]$/.test(b))continue;const p=`lb/${b}/${ME.k}`;
+    try{const o=await store.db.doc(p).get();if(o&&+o.t>0&&o.nm!==ME.nm)await store.db.doc(p).set({...o,nm:ME.nm})}catch(e){}}},
   async top(id,d,md=''){if(!store.db||!LB.ok(id))return null;const v=await store.db.doc(`lb/${id}_${d}${md}`).get()||{};
     return Object.entries(v).map(([k,x])=>({k,nm:String(x&&x.nm||'?').slice(0,40),ks:String(x&&x.ks||''),t:+(x&&x.t)})).filter(x=>x.t>0).sort((a,b)=>a.t-b.t)}};
 const isMe=r=>r.k===ME.k||(!!ME.k&&r.ks.split(',').includes(ME.k));
@@ -991,7 +1016,7 @@ async function drawRank(){const box=$('lbdDif');box.textContent='';
   if(!store.db){msg.textContent='인터넷에 연결되면 순위가 보여요.';return}msg.textContent='불러오는 중이에요…';
   try{const rows=await LB.top(id,d,md)||[];if(id!==$('lbdMap').value||d!==lbdDif||md!==lbdMd)return;rankList(ol,rows);
     msg.textContent=!rows.length?'아직 기록이 없어요. 첫 번째로 탈출해 봐요!':md==='c'?'협동으로 다 같이 탈출한 시간이에요. 마지막 사람이 나온 시간이에요.':md==='v'?'대결에서 이긴 팀의 시간이에요. 빠를수록 위예요.':'혼자 하기로 탈출한 시간이에요. 빠를수록 위예요.'}catch(e){msg.textContent='연결이 안 돼요. 인터넷을 확인해요'}}
-$('rank').onclick=openRank;$('lbdS').onclick=()=>{lbdMd='';drawRank()};$('lbdC').onclick=()=>{lbdMd='c';drawRank()};$('lbdV').onclick=()=>{lbdMd='v';drawRank()};$('lbdX').onclick=()=>$('lbd').hidden=true;$('lbdMap').onchange=drawRank;
+$('rank').onclick=openRank;$('lbdS').onclick=()=>{lbdMd='';drawRank()};$('lbdC').onclick=()=>{lbdMd='c';drawRank()};$('lbdV').onclick=()=>{lbdMd='v';drawRank()};$('lbdX').onclick=()=>$('lbd').hidden=true;$('meNm').onclick=openNm;$('meNm').onkeydown=e=>{if(e.key==='Enter')openNm()};$('nmR').onclick=nmRand;$('nmY').onclick=nmSave;$('nmX').onclick=()=>$('nmd').hidden=true;$('nmIn').onkeydown=e=>{if(e.key==='Enter')nmSave()};$('lbdMap').onchange=drawRank;
 resize();if(ME.k)toMenu();else{show('login');G.scr='login'}requestAnimationFrame(frame);
 (async()=>{const MOCK=/[?&]mock/.test(location.search)&&!!window.BroadcastChannel;let F=null;if(!MOCK)try{F=await wait(fbInit(),10000)}catch(e){console.warn('firebase',e)}
   if(MOCK)store.db=mockDb();

@@ -648,7 +648,7 @@ function openEd(lv){E.id=lv.id||null;E.name=lv.name||'';E.m=lv.rows.map(r=>[...r
   E.undo=[];E.dirty=!lv.id;$('edName').value=E.name;show('editor');G.scr='edit';buildTools();msg(lv.id?'':'칸을 누르거나 끌어서 그려요');requestAnimationFrame(drawEd)}
 function newMap(){const W=14,H=20,rows=[];for(let y=0;y<H;y++){let r='';for(let x=0;x<W;x++)r+=x===0||y===0||x===W-1||y===H-1?'#':'.';rows.push([...r])}
   const put=(x,y,t)=>rows[y][x]=t;put(1,1,'P');put(W-1,H-2,'E');put(10,13,'M');put(4,17,'N');put(11,7,'K');put(3,5,'B');put(10,12,'B');put(11,3,'o');put(2,15,'o');put(6,13,'S');put(7,13,'S');
-  openEd({id:null,name:'',rows:rows.map(r=>r.join('')),mons:DEF_MONS})}
+  openEd({id:null,name:'',rows:rows.map(r=>r.join('')),mons:['c','b','s'].map((k,i)=>({name:kName(k),kind:k,col:DEF_MONS[i].col}))})}
 function drawEd(){if(!E.m)return;const st=edc.parentElement,W=E.m[0].length,H=E.m.length,ts=Math.max(8,Math.floor(Math.min(st.clientWidth/W,st.clientHeight/H)));E.ts=ts;
   edc.style.width=ts*W+'px';edc.style.height=ts*H+'px';edc.width=ts*W*dpr;edc.height=ts*H*dpr;
   const c=edc.getContext('2d');c.setTransform(ts*dpr,0,0,ts*dpr,0,0);const get=(x,y)=>E.m[y]&&E.m[y][x];

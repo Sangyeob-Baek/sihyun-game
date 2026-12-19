@@ -254,7 +254,7 @@ const BUILTIN={id:'builtin',name:'장난감 공장',mons:DEF_MONS,rows:[
 '#..B.......####............#',
 '#......................B...#',
 '############################']};
-const TOOLS=[['.','바닥'],['#','벽'],['S','선반'],['B','상자'],['o','블록'],['P','나'],['E','문'],['M',''],['N',''],['K','']];
+const TOOLS=[['.','바닥'],['#','벽'],['S','선반'],['B','상자'],['o','블록'],['P','나'],['E','문'],['M',''],['N',''],['K',''],['U',''],['V',''],['W','']];
 
 /* ---------- drawing (tile units) ---------- */
 function tile(c,get,x,y,t,o){
@@ -375,7 +375,10 @@ function snowM(c,x,y,fx,t,eo,m){const bob=calm?0:Math.sin(t*5)*.02;
   for(const yy of[.05,.17])ell(c,x,y+yy,.025,.025,'#1c3a5c')}
 const KP={j:{ps:1.7,cs:2.55,range:3.8,cone:false},r:{ps:1.3,cs:2.85,range:6,cone:true},m:{ps:1.5,cs:2.6,range:4.5,cone:false},
   c:{ps:1.9,cs:2.95,range:5.5,cone:false,lostT:10,srch:4},b:{ps:1.5,cs:2.6,range:3,cone:false,hear:2.2},s:{ps:1.1,cs:1.8,range:4,cone:false,slow:1.8}};
-const KINDS=['j','r','m','c','b','s'];
+const KINDS=['j','r','m','c','b','s'],MT='MNKUVW';
+/* six monster slots: tiles M N K = slots 1-3 (old kinds), U V W = slots 4-6 (검냥 더플 얼음이 by default) */
+const monDef=i=>i<3?DEF_MONS[i]:{name:NEWK[KINDS[i]],kind:KINDS[i],col:DEF_MONS[i-3].col};
+const defMons=()=>[0,1,2,3,4,5].map(i=>({...monDef(i)}));
 const ghost=m=>m.kind==='m'&&m.mode!=='chase'&&Math.hypot(m.x-P.x,m.y-P.y)>2.5;
 function mon(c,x,y,fx,fy,m,t,eo){
   if(m.kind==='m'){mask(c,x,y,fx,m,t,eo);return}
@@ -408,8 +411,8 @@ function mon(c,x,y,fx,fy,m,t,eo){
 function clean(v){
   if(!v||!Array.isArray(v.rows)||!v.rows.length)return null;
   const w=Math.min(40,Math.max(...v.rows.map(r=>String(r).length)));if(w<5)return null;
-  const rows=v.rows.slice(0,40).map(r=>String(r).padEnd(w,'#').slice(0,w).replace(/[^#.SBoPEMNK1-9]/g,'.'));
-  const mons=[0,1,2].map(i=>{const m=(v.mons||[])[i]||{};return{name:String(m.name||DEF_MONS[i].name).slice(0,8),kind:KINDS.includes(m.kind)?m.kind:DEF_MONS[i].kind,col:MC.includes(m.col)?m.col:DEF_MONS[i].col}});
+  const rows=v.rows.slice(0,40).map(r=>String(r).padEnd(w,'#').slice(0,w).replace(/[^#.SBoPEMNKUVW1-9]/g,'.'));
+  const mons=[0,1,2,3,4,5].map(i=>{const m=(v.mons||[])[i]||{},d=monDef(i);return{name:String(m.name||d.name).slice(0,8),kind:KINDS.includes(m.kind)?m.kind:d.kind,col:MC.includes(m.col)?m.col:d.col}});
   return{id:v.id?String(v.id).slice(0,40):null,name:String(v.name||'이름 없는 맵').slice(0,12),rows,mons,at:+v.at||0};
 }
 const store={db:null,
@@ -479,13 +482,13 @@ function load(lv){
   rows.forEach((r,y)=>{g.push([]);for(let x=0;x<GW;x++){let t=r[x]||'#';
     if(t==='o'||(t>='1'&&t<='9')){items.push({x:x+.5,y:y+.5,c:items.length%6,got:false});t='.'}
     else if(t==='P'){start={x:x+.5,y:y+.5};t='.'}
-    else if('MNK'.includes(t)){mSpawn.push({i:'MNK'.indexOf(t),x:x+.5,y:y+.5});t='.'}
+    else if(MT.includes(t)){mSpawn.push({i:MT.indexOf(t),x:x+.5,y:y+.5});t='.'}
     else if(t==='E')exit={x:x+.5,y:y+.5};
     else if(t==='B')boxes.push({x:x+.5,y:y+.5});
     if(t==='.')floors.push({x,y});
     g[y].push(t)}});
 }
-function mkMon(s){const m=L.mons[s.i]||DEF_MONS[s.i],k0=KP[m.kind]||KP.j,d=DIF[G.dif]||DIF[3],k={...k0,ps:k0.ps*d.sp,cs:k0.cs*d.sp,range:k0.range*d.rg,...(k0.hear?{hear:k0.hear*d.rg}:{})};
+function mkMon(s){const m=L.mons[s.i]||monDef(s.i),k0=KP[m.kind]||KP.j,d=DIF[G.dif]||DIF[3],k={...k0,ps:k0.ps*d.sp,cs:k0.cs*d.sp,range:k0.range*d.rg,...(k0.hear?{hear:k0.hear*d.rg}:{})};
   return{name:m.name,kind:m.kind,col:m.col,x:s.x,y:s.y,sx:s.x,sy:s.y,tx:s.x,ty:s.y,frz:0,path:[],mode:'patrol',lost:0,st:0,last:null,see:false,fx:0,fy:1,ph:Math.random()*6,...k}}
 const solidP=(x,y)=>{if(x<0||y<0||x>=GW||y>=GH)return true;const t=g[y][x];return t==='#'||t==='S'||t==='B'||(t==='E'&&!G.open)};
 const blockM=(x,y)=>x<0||y<0||x>=GW||y>=GH||g[y][x]!=='.';
@@ -644,29 +647,29 @@ function hero(){const cn=$('hero'),w=cn.clientWidth,h=cn.clientHeight;if(!w||!h)
 const E={m:null,id:null,name:'',mons:null,tool:'#',undo:[],ts:20,paint:false,dirty:false};
 const edc=$('edc');
 function msg(t){$('edMsg').textContent=t}
-function openEd(lv){E.id=lv.id||null;E.name=lv.name||'';E.m=lv.rows.map(r=>[...r].map(t=>t>='1'&&t<='9'?'o':t));E.mons=JSON.parse(JSON.stringify(lv.mons||DEF_MONS));
+function openEd(lv){E.id=lv.id||null;E.name=lv.name||'';E.m=lv.rows.map(r=>[...r].map(t=>t>='1'&&t<='9'?'o':t));E.mons=JSON.parse(JSON.stringify(clean({rows:['.....'],mons:lv.mons||defMons()}).mons));
   E.undo=[];E.dirty=!lv.id;$('edName').value=E.name;show('editor');G.scr='edit';buildTools();msg(lv.id?'':'칸을 누르거나 끌어서 그려요');requestAnimationFrame(drawEd)}
 function newMap(){const W=14,H=20,rows=[];for(let y=0;y<H;y++){let r='';for(let x=0;x<W;x++)r+=x===0||y===0||x===W-1||y===H-1?'#':'.';rows.push([...r])}
-  const put=(x,y,t)=>rows[y][x]=t;put(1,1,'P');put(W-1,H-2,'E');put(10,13,'M');put(4,17,'N');put(11,7,'K');put(3,5,'B');put(10,12,'B');put(11,3,'o');put(2,15,'o');put(6,13,'S');put(7,13,'S');
-  openEd({id:null,name:'',rows:rows.map(r=>r.join('')),mons:['c','b','s'].map((k,i)=>({name:kName(k),kind:k,col:DEF_MONS[i].col}))})}
+  const put=(x,y,t)=>rows[y][x]=t;put(1,1,'P');put(W-1,H-2,'E');put(10,13,'U');put(4,17,'V');put(11,7,'W');put(3,5,'B');put(10,12,'B');put(11,3,'o');put(2,15,'o');put(6,13,'S');put(7,13,'S');
+  openEd({id:null,name:'',rows:rows.map(r=>r.join('')),mons:defMons()})}
 function drawEd(){if(!E.m)return;const st=edc.parentElement,W=E.m[0].length,H=E.m.length,ts=Math.max(8,Math.floor(Math.min(st.clientWidth/W,st.clientHeight/H)));E.ts=ts;
   edc.style.width=ts*W+'px';edc.style.height=ts*H+'px';edc.width=ts*W*dpr;edc.height=ts*H*dpr;
   const c=edc.getContext('2d');c.setTransform(ts*dpr,0,0,ts*dpr,0,0);const get=(x,y)=>E.m[y]&&E.m[y][x];
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=E.m[y][x];tile(c,get,x,y,'#SBE'.includes(t)?t:'.',{})}
   let bi=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=E.m[y][x];
-    if(t==='o')blk(c,x+.5,y+.5,BC[bi++%6],0);else if(t==='P')kid(c,x+.5,y+.55,0,1,0);else if('MNK'.includes(t))mon(c,x+.5,y+.55,0,1,E.mons['MNK'.indexOf(t)],0,false)}
+    if(t==='o')blk(c,x+.5,y+.5,BC[bi++%6],0);else if(t==='P')kid(c,x+.5,y+.55,0,1,0);else if(MT.includes(t))mon(c,x+.5,y+.55,0,1,E.mons[MT.indexOf(t)],0,false)}
   c.strokeStyle='rgba(255,255,255,.07)';c.lineWidth=1/ts;c.beginPath();for(let x=1;x<W;x++){c.moveTo(x,0);c.lineTo(x,H)}for(let y=1;y<H;y++){c.moveTo(0,y);c.lineTo(W,y)}c.stroke()}
 function icon(c,t){const get=()=>null;if(t==='#'||t==='S'||t==='B'||t==='E'||t==='.')tile(c,get,0,0,t,{});else{tile(c,get,0,0,'.',{});
-  if(t==='o')blk(c,.5,.5,BC[2],0);else if(t==='P')kid(c,.5,.58,0,1,0);else{c.save();c.translate(.1,.18);c.scale(.8,.8);mon(c,.5,.5,0,1,E.mons['MNK'.indexOf(t)],0,false);c.restore()}}}
+  if(t==='o')blk(c,.5,.5,BC[2],0);else if(t==='P')kid(c,.5,.58,0,1,0);else{c.save();c.translate(.1,.18);c.scale(.8,.8);mon(c,.5,.5,0,1,E.mons[MT.indexOf(t)],0,false);c.restore()}}}
 function buildTools(){const tb=$('tools');tb.textContent='';
   TOOLS.forEach(([t,lab],i)=>{const b=document.createElement('button');b.id='tool-'+i;b.className=t===E.tool?'sel':'';const cn=document.createElement('canvas');cn.width=cn.height=60;const c=cn.getContext('2d');c.setTransform(60,0,0,60,0,0);icon(c,t);
-    const s=document.createElement('span');s.textContent='MNK'.includes(t)?E.mons['MNK'.indexOf(t)].name:lab;b.append(cn,s);b.onclick=()=>{E.tool=t;buildTools()};tb.append(b)});
+    const s=document.createElement('span');s.textContent=MT.includes(t)?E.mons[MT.indexOf(t)].name:lab;b.append(cn,s);b.onclick=()=>{E.tool=t;buildTools()};tb.append(b)});
   const u=document.createElement('button');u.id='edUndo';u.textContent='되돌리기';u.onclick=undo;tb.append(u)}
 function put(x,y){const W=E.m[0].length,H=E.m.length;if(x<0||y<0||x>=W||y>=H)return;const t=E.tool,edge=(i,j)=>i===0||j===0||i===W-1||j===H-1;
   if(edge(x,y)&&t!=='#'&&t!=='E'){msg('가장자리에는 벽이나 문만 놓을 수 있어요');return}
   if(E.m[y][x]===t)return;
   if(t==='o'&&E.m.flat().filter(v=>v==='o').length>=12){msg('블록은 12개까지예요');return}
-  if('PEMNK'.includes(t))E.m.forEach((r,j)=>r.forEach((v,i)=>{if(v===t)r[i]=edge(i,j)?'#':'.'}));
+  if(('PE'+MT).includes(t))E.m.forEach((r,j)=>r.forEach((v,i)=>{if(v===t)r[i]=edge(i,j)?'#':'.'}));
   E.m[y][x]=t;E.dirty=true;msg('');drawEd()}
 function paintAt(e){const r=edc.getBoundingClientRect();put(Math.floor((e.clientX-r.left)/E.ts),Math.floor((e.clientY-r.top)/E.ts))}
 function undo(){const cur=E.m.map(r=>r.join('')).join('|');while(E.undo.length){const s=E.undo.pop();if(s.join('|')!==cur){E.m=s.map(r=>[...r]);E.dirty=true;drawEd();return}}msg('더 되돌릴 게 없어요')}
@@ -784,7 +787,7 @@ function resizeMap(W,H){W=Math.max(8,Math.min(40,W));H=Math.max(8,Math.min(40,H)
   let lost=0;const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
   for(let y=0;y<oH;y++)for(let x=0;x<oW;x++){const t=o[y][x];
     if(t==='E'&&(x===0||y===0||x===oW-1||y===oH-1)){const nx=x===oW-1?W-1:x===0?0:cl(x,1,W-2),ny=y===oH-1?H-1:y===0?0:cl(y,1,H-2);n[ny][nx]='E'}
-    else if('PEMNKoSB'.includes(t)&&x>0&&y>0&&x<oW-1&&y<oH-1&&(x>=W-1||y>=H-1))lost++}
+    else if(('PEoSB'+MT).includes(t)&&x>0&&y>0&&x<oW-1&&y<oH-1&&(x>=W-1||y>=H-1))lost++}
   E.m=n;E.dirty=true;drawEd();sizeUI();msg(lost?'작아져서 밖으로 나간 것이 있어요. 맵을 다시 봐요':'')}
 
 /* ---------- editor: random map ---------- */
@@ -820,11 +823,11 @@ function randMap(W,H){const rnd=n=>Math.random()*n|0,area=(W-2)*(H-2);
     const free=fl().filter(c=>dd(c)>0&&Math.abs(c[0]-e[2])+Math.abs(c[1]-e[3])>1);
     const bl=spread(Math.min(10,Math.max(3,Math.round(area/40))),free.filter(c=>dd(c)>=3),[[px,py]]);bl.forEach(([x,y])=>m[y][x]='o');
     const rest=free.filter(c=>m[c[1]][c[0]]==='.').sort((a,b)=>dd(b)-dd(a)),nm=area<180?2:3,far=rest.filter(c=>dd(c)>=Math.max(6,dd(rest[0]||[px,py])*.35));
-    spread(nm,far.length>=nm?far:rest.slice(0,nm*3),[[px,py]]).forEach(([x,y],i)=>m[y][x]='MNK'[i]);
+    spread(nm,far.length>=nm?far:rest.slice(0,nm*3),[[px,py]]).forEach(([x,y],i)=>m[y][x]=MT[i]);
     if(!check(m.map(r=>r.join(''))))return m}
   return null}
 const kName=k=>NEWK[k]||(DEF_MONS.find(d=>d.kind===k)||DEF_MONS[0]).name;
-function randMons(){const ks=[...KINDS].sort(()=>Math.random()-.5).slice(0,3);return ks.map((k,i)=>({name:kName(k),kind:k,col:(DEF_MONS.find(d=>d.kind===k)||DEF_MONS[i]).col}))}
+function randMons(){const ks=[...KINDS].sort(()=>Math.random()-.5);return ks.map(k=>({...monDef(KINDS.indexOf(k))}))}
 function randomEd(){const m=randMap(E.m[0].length,E.m.length);if(!m){msg('랜덤 맵을 못 만들었어요. 한 번 더 눌러요');return}
   E.undo.push(E.m.map(r=>r.join('')));if(E.undo.length>60)E.undo.shift();E.m=m;E.dirty=true;drawEd();msg('랜덤 맵이에요! 또 누르면 다른 맵이 나와요')}
 

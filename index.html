@@ -599,7 +599,7 @@ function render(){
 function end(win,m){G.scr='end';$('endRank').textContent='';joy=null;$('end').hidden=false;$('again').hidden=G.from==='net';G.toastT=0;$('toast').classList.remove('show');
   if(G.from==='net'){showRes(m);$('back').textContent='방으로';const id=L.id,d=G.dif,md=G.mode==='vs'?'v':'c',gid=NET.gid;
     if(m&&m.w&&LB.ok(id))setTimeout(()=>LB.top(id,d,md).then(r=>{if(r&&G.scr==='end'&&NET.gid===gid)rankList($('endRank'),r,5)}).catch(()=>{}),1500);return}
-  if(win){sfx('win');const k=`${L.id||'x'}_${G.dif}`,best=+ME.best[k]||0,nb=!best||P.et<best;if(nb){ME.best[k]=P.et;saveMe()}
+  if(win){sfx('win');const k=`${L.id||'x'}_${G.dif}`,best=+ME.best[k]||0,nb=!!L.id&&(!best||P.et<best);if(nb){ME.best[k]=P.et;saveMe()}
     if(G.from!=='edit'&&LB.ok(L.id)){const id=L.id,d=G.dif;(nb?LB.put(id,d,P.et):Promise.resolve()).then(()=>LB.top(id,d)).then(r=>{if(r&&G.scr==='end')rankList($('endRank'),r,5)}).catch(()=>{})}
     $('endT').textContent='탈출 성공!';$('endP').textContent=`${P.et}초 만에 탈출했어요 (${DIF[G.dif].n} ${'★'.repeat(G.dif)})`+(nb?'\n새 기록!':`\n최고 기록 ${best}초`)}
   else{$('endT').textContent='모두 잡혀버렸어요';$('endP').textContent=`마지막엔 ${m.name}한테 잡혔어요. 블록 ${items.filter(i=>i.got).length}개를 모았어요.`}
@@ -681,7 +681,7 @@ function check(rows){let P0=null,Ex=null;const bl=[];rows.forEach((r,y)=>[...r].
 function curLevel(){return{id:E.id,name:E.name.trim()||'시현이 맵',rows:E.m.map(r=>r.join('')),mons:E.mons,at:Date.now()}}
 async function saveMap(quiet){if(!E.id)E.id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);const lv=curLevel();const w=await store.save(lv);E.dirty=false;
   if(!quiet)msg(w==='db'?'저장했어요!':'이 폰에 저장했어요!');return lv}
-function confirmBox(text){return new Promise(res=>{$('dlgT').textContent=text;$('dlg').hidden=false;const done=v=>{$('dlg').hidden=true;res(v)};$('dlgY').onclick=()=>done(true);$('dlgN').onclick=()=>done(false)})}
+function confirmBox(text,yes='지울래요',no='아니요'){return new Promise(res=>{$('dlgT').textContent=text;$('dlgY').textContent=yes;$('dlgN').textContent=no;$('dlg').hidden=false;const done=v=>{$('dlg').hidden=true;res(v)};$('dlgY').onclick=()=>done(true);$('dlgN').onclick=()=>done(false)})}
 function openMons(){const box=$('monsList');box.textContent='';
   E.mons.forEach((m,i)=>{const d=document.createElement('div');d.className='mon';const h=document.createElement('b');h.textContent=`괴물 ${i+1}`;
     const cn=document.createElement('canvas');cn.className='mp';cn.dataset.i=i;
@@ -1000,9 +1000,9 @@ $('edName').oninput=e=>{E.name=e.target.value;E.dirty=true};
 edc.addEventListener('pointerdown',e=>{E.undo.push(E.m.map(r=>r.join('')));if(E.undo.length>60)E.undo.shift();E.paint=true;try{edc.setPointerCapture(e.pointerId)}catch(x){}paintAt(e)});
 edc.addEventListener('pointermove',e=>{if(E.paint)paintAt(e)});
 ['pointerup','pointercancel'].forEach(v=>edc.addEventListener(v,()=>E.paint=false));
-$('edPlay').onclick=async()=>{const err=check(E.m.map(r=>r.join('')));if(err){msg(err);return}initAudio();const lv=await saveMap(true);play(clean(lv),'edit')};
+$('edPlay').onclick=async()=>{const err=check(E.m.map(r=>r.join('')));if(err){msg(err);return}initAudio();play(clean(curLevel()),'edit')};
 $('edSave').onclick=()=>saveMap(false);
-$('edBack').onclick=async()=>{if(E.dirty)await saveMap(true);show('menu');G.scr='menu';renderMenu()};
+$('edBack').onclick=async()=>{if(E.dirty&&await confirmBox(E.id?'고친 것을 저장할까요?':'이 맵을 저장할까요? 저장해야 맵이 생겨요','저장할래요','안 할래요'))await saveMap(false);show('menu');G.scr='menu';renderMenu()};
 $('edMon').onclick=openMons;
 $('edSize').onclick=()=>{sizeUI();$('sizep').hidden=false};$('szDone').onclick=()=>$('sizep').hidden=true;
 $('swM').onclick=()=>resizeMap(E.m[0].length-1,E.m.length);$('swP').onclick=()=>resizeMap(E.m[0].length+1,E.m.length);

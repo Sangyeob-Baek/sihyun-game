@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>붕어빵 타이쿤</title>
+<meta name="description" content="붕어빵을 굽고 팔고 친구와 대결하는 도트 게임">
+<meta property="og:title" content="붕어빵 타이쿤"><meta property="og:description" content="붕어빵을 굽고 팔고 친구와 대결해요"><meta property="og:image" content="https://sangyeob-baek.github.io/sihyun-game/bung/icon-512.png">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#dcebf4">
+<meta name="claude:search" content="A Korean cooking and shop tycoon game in the style of an old flip-phone game: pixel art, a pixel font and beeping tones with an on-screen phone keypad. The player runs a bungeoppang (fish-shaped bread) food truck, pours batter, picks red bean, custard, chocolate or pizza filling, flips each fish before it burns and hands guests exactly what they ordered. Includes a secret food critic, reputation, dressing up the character and truck, upgrades, and a versus match on separate phones with a four-digit room code.">
+<style>
+@font-face{font-family:Galmuri11;src:url(font/Galmuri11.woff2) format("woff2");font-display:block}
+:root{color-scheme:light;--ink:#3e2a30}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:#dcebf4;color:var(--ink);font:16px/1.4 Galmuri11,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;display:grid;place-items:center}
+#phone{display:flex;flex-direction:column;align-items:center}
+#game{display:block;background:#3e2a30;touch-action:none}
+#game:focus-visible{outline:none}
+.down{padding:10px 10px 14px;width:100%;touch-action:none}
+#keys{display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#keys button{font:inherit;color:var(--ink);border:0;border-radius:8px;min-height:44px;padding:3px 2px;background:#fff;box-shadow:inset 0 -4px 0 #cfd8e2,0 0 0 2px var(--ink);cursor:pointer;touch-action:none;display:flex;align-items:center;justify-content:center;gap:6px;line-height:1.1}
+#keys button:active,#keys button.dn{box-shadow:inset 0 3px 0 #cfd8e2,0 0 0 2px var(--ink);transform:translateY(1px)}
+#keys button:focus-visible{outline:3px solid #3878c8;outline-offset:3px}
+#keys .soft{grid-column:span 2;background:#ffe9a8;min-height:38px}
+#keys .ok{background:#f8b830;box-shadow:inset 0 -4px 0 #b87c10,0 0 0 2px var(--ink)}
+#keys .hot{background:#e04830;color:#fff;box-shadow:inset 0 -4px 0 #982818,0 0 0 2px var(--ink)}
+#keys .fill{white-space:nowrap;font-size:15px;flex-direction:column;min-height:72px;gap:3px}
+#keys .fill canvas{width:42px;height:42px;image-rendering:pixelated}
+.wide #phone{flex-direction:row;align-items:stretch}.wide .down{padding:12px;width:min(300px,42vw);display:grid;align-items:center}
+.short .down{padding:7px 10px 8px}.short #keys{gap:6px}.short #keys .soft{min-height:32px}.short #keys .fill{min-height:52px;flex-direction:row}.short #keys .fill canvas{width:28px;height:28px}
+/* 글자 넣는 창 */
+#ask{position:fixed;inset:0;background:rgba(20,14,26,.7);display:grid;place-items:center;padding:16px;z-index:5}
+#ask form{background:#fff8e0;border:4px solid var(--ink);box-shadow:inset 0 0 0 4px #f8b830;padding:20px;display:grid;gap:12px;width:100%;max-width:320px}
+#ask input{font:18px Galmuri11,sans-serif;border:3px solid var(--ink);padding:10px;width:100%;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text;border-radius:0}
+#ask button{font:inherit;color:var(--ink);background:#f8b830;border:3px solid var(--ink);min-height:46px;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="phone">
+  <div class="up"><canvas id="game" width="240" height="320" tabindex="0" role="application" aria-label="붕어빵 타이쿤 게임 화면"></canvas></div>
+  <div class="down"><div id="keys"></div></div>
+</div>
+<div id="ask" hidden><form><label id="askL" for="askI"></label><input id="askI" autocomplete="off"><button>확인</button></form></div>
+<p id="live" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></p>
+<script src="engine.js"></script>
+<script src="px.js"></script>
+<script src="net.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

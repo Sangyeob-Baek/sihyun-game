@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id), E = Engine, A = Art, INK = A.INK, W
 const cv = $('game'), out = cv.getContext('2d'), buf = document.createElement('canvas'); buf.width = W; buf.height = H; const c = buf.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
-const VER = 'v0.2.0';
+const VER = 'v0.3.0';
 const WHY = { smoke: '연기', cat: '고양이', wind: '찬 바람' };
 
 /* ---------- 저장 (이 기기) ---------- */
@@ -28,7 +28,7 @@ const art = () => A.artScore(S.look, S.truck), fame = () => Math.min(5, S.rep + 
 /* ---------- 소리: 네모파 한 음씩 ---------- */
 let ac = null;
 function initAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }
-const SEQ = { pour: [[262, .05], [196, .06]], fill: [[523, .05], [659, .06]], flip: [[392, .04], [587, .06]], take: [[659, .05], [880, .08]], bag: [[523, .04]], gold: [[1319, .07]], sold: [[784, .06], [988, .06], [1319, .14]], wrong: [[208, .1], [156, .18]], angry: [[262, .1], [208, .1], [156, .2]], burnt: [[131, .2]], trash: [[165, .06]], no: [[196, .06]],
+const SEQ = { pour: [[262, .05], [196, .06]], fill: [[523, .05], [659, .06]], flip: [[392, .04], [587, .06]], take: [[659, .05], [880, .08]], pick: [[523, .04]], give: [[659, .04], [784, .05]], gold: [[1319, .07]], sold: [[784, .06], [988, .06], [1319, .14]], wrong: [[208, .1], [156, .18]], angry: [[262, .1], [208, .1], [156, .2]], burnt: [[131, .2]], trash: [[165, .06]], no: [[196, .06]],
   tick: [[659, .08]], go: [[1047, .22]], hit: [[330, .08], [220, .08], [330, .08]], review: [[659, .08], [784, .08], [988, .08], [1319, .28]], win: [[523, .1], [659, .1], [784, .1], [1047, .12], [784, .1], [1047, .35]], lose: [[392, .15], [330, .15], [262, .3]], key: [[880, .03]] };
 function note(f, t, d, v) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + d * .8); g.gain.linearRampToValueAtTime(0, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + .01); }
 function sfx(k) { if (!ac || !S.snd || !SEQ[k]) return; try { let t = ac.currentTime; for (const [f, d] of SEQ[k]) { note(f, t, d, .05); t += d; } } catch (e) {} }
@@ -61,6 +61,8 @@ function btn(id, x, y, w, h, s, fn, o = {}) { const f = o.off ? '#c8c0c0' : o.f 
 const G = { scr: 'home', t: 0, msg: '', msgT: 0, pause: false, count: 0, tab: 'look', page: 0, code: '', lb: '' };
 let B = null, D = null; // B = 내 가게, D = 대결 정보
 let fx = [], pops = {};
+let pick = null, hold = null; // pick = 눌러서 고른 붕어빵, hold = 손가락으로 끌고 있는 붕어빵
+const FLY = .3, slotW = n => Math.floor(234 / n);
 function say(t, s = 2) { G.msg = t; G.msgT = s; $('live').textContent = t; }
 function show(s) { G.scr = s; focus = ''; keys(); }
 
@@ -80,7 +82,7 @@ function home() {
 }
 
 /* ---------- 하는 법 ---------- */
-const HOW = [['굽기', ['batter'], '빈 틀을 누르면 반죽이 나와요. 아래 자판에서 팥, 슈크림, 초코, 피자 중 하나를 골라요.'], ['뒤집기', ['gold'], '노릇해지면 눌러서 뒤집고, 또 노릇해지면 눌러서 꺼내요. 늦으면 타요!'], ['주기', ['mini'], '꺼낸 붕어빵을 눌러 봉투에 담고 손님을 눌러요. 말풍선과 똑같이 담아야 해요.'], ['돈', ['gold'], '판 돈에서 재료비, 가스비, 차량 운영비를 내고 남은 돈이 내 돈이에요. 태워서 버려도 재료비는 나가요!'], ['평판', ['guest'], '손님이 만족하면 평판이 올라요. 몰래 온 암행 평가단은 한입 먹고 별점을 줘요. 평판이 높으면 손님이 많이 와요.'], ['예술점수', ['truck'], '번 돈으로 캐릭터와 트럭을 꾸미면 예술점수가 올라요. 예술점수는 평판을 조금 올려 줘요.']];
+const HOW = [['굽기', ['batter'], '빈 틀을 누르면 반죽이 나와요. 아래 자판에서 팥, 슈크림, 초코, 피자 중 하나를 골라요.'], ['뒤집기', ['gold'], '노릇해지면 눌러서 뒤집고, 또 노릇해지면 눌러서 꺼내요. 늦으면 타요!'], ['주기', ['mini'], '손님에게 "주기"가 뜨면 손님을 눌러요. 붕어빵을 손님에게 끌어다 줘도 돼요. 말풍선에 있는 것을 다 줘야 돈을 받아요.'], ['돈', ['gold'], '판 돈에서 재료비, 가스비, 차량 운영비를 내고 남은 돈이 내 돈이에요. 태워서 버려도 재료비는 나가요!'], ['평판', ['guest'], '손님이 만족하면 평판이 올라요. 몰래 온 암행 평가단은 한입 먹고 별점을 줘요. 평판이 높으면 손님이 많이 와요.'], ['예술점수', ['truck'], '번 돈으로 캐릭터와 트럭을 꾸미면 예술점수가 올라요. 예술점수는 평판을 조금 올려 줘요.']];
 function how() {
   box(0, 0, W, H, '#3878c8'); const [t, [p], d] = HOW[G.page]; win(8, 8, 224, 272); text(`${t}  ${G.page + 1}/${HOW.length}`, 120, 22, '#c03018', 1);
   if (p === 'mini') { img(A.mini(true), 70, 84); img(A.icon('cream'), 78, 104); img(A.guest(1009, 'joy'), 125, 60); } else if (p === 'guest') { img(A.guest(1009, 'ok'), 40, 60); img(A.guest(7, 'joy'), 96, 60); img(A.guest(2039, 'ok'), 152, 60); } else if (p === 'truck') truckAt(33, 40, { hat: 7 }, { body: 4, awn: 3, roof: 3, deco: 5, pet: 4 }, '예술'); else { c.drawImage(A.fish(p), 64, 56, 112, 74); if (p === 'batter') E.KEYS.forEach((k, i) => img(A.icon(k), 72 + i * 28, 134)); }
@@ -115,15 +117,16 @@ $('ask').onclick = e => { if (e.target === $('ask')) $('ask').hidden = true; };
 
 /* ---------- 가게 (판) ---------- */
 function begin(mode, x = {}) {
-  const duel = mode !== 'day'; fx = []; pops = {}; G.msgT = 0; G.pause = false; G.count = duel ? 3.4 : 0; G.cn = 9; G.rv = null; G.endT = 0;
+  const duel = mode !== 'day'; fx = []; pops = {}; pick = hold = null; G.msgT = 0; G.pause = false; G.count = duel ? 3.4 : 0; G.cn = 9; G.rv = null; G.endT = 0;
   B = new E.Board(duel ? E.duelOpts(x.seed) : E.dayOpts(S.day, S.up, S.rep, 1 + Math.floor(Math.random() * 2e9), art()), onEvent);
   D = duel ? { mode, gid: x.gid || '', lvl: x.lvl, seen: {}, atk: null, n: 0, got: {}, wait: 0, pt: 0, bw: 1, rank: null } : null;
   if (mode === 'bot') { D.bot = new E.Board(E.duelOpts(x.seed)); D.look = A.randomLook(x.seed); }
   G.goal = E.goalOf(S.day); G.last = performance.now(); show('play');
 }
-const NO = { fill: '아래 자판에서 속을 골라요', wait: '아직 안 익었어요', full: '진열대가 꽉 찼어요', batter: '먼저 빈 틀을 눌러 반죽을 부어요', bag: '봉투에는 4개까지 담아요', emptybag: '붕어빵을 눌러 봉투에 담아요' };
+const NO = { fill: '아래 자판에서 속을 골라요', wait: '아직 안 익었어요', full: '진열대가 꽉 찼어요', batter: '먼저 빈 틀을 눌러 반죽을 부어요', none: '이 손님이 원하는 붕어빵이 아직 없어요' };
 function onEvent(k, d) {
   if (k === 'no') { say(NO[d.why], 1.6); sfx('no'); return; } sfx(k);
+  if (k === 'give') { const w = slotW(B.o.tray); d.gave.forEach((q, j) => fx.push({ q, x: hold && hold.moved ? hold.x : 3 + d.from[j] * w + w / 2, y: hold && hold.moved ? hold.y : 153, to: d.i * 80 + 40, t: FLY + j * .07 })); }
   if (k === 'sold') { fx.push({ x: 40 + d.i * 80, y: 74, s: '+' + won(d.pay), t: 1.1, c: '#ffe040' }); if (d.up > 0) fx.push({ x: 40 + d.i * 80, y: 88, s: '평판 UP', t: 1.1, c: '#90f0b0' }); if (B.combo > 2) say(`${B.combo}명 연속 성공!`, 1.4); }
   if (k === 'wrong') { pops[d.i] = .5; say('주문이랑 달라요!', 1.6); }
   if (k === 'angry') { fx.push({ x: 40 + d.i * 80, y: 84, s: '평판 DOWN', t: 1.1, c: '#ff9080' }); }
@@ -131,36 +134,48 @@ function onEvent(k, d) {
   if (k === 'review') { const g = B.guests[d.i]; G.rv = { ...d, look: g ? g.look : 1, t: 4 }; $('live').textContent = `암행 평가단이었어요. 별 ${d.stars}개`; }
   if (k === 'over') { G.endT = .8; if (D && D.mode === 'net') pub(); }
 }
-const TIP = { pour: '빈 틀을 눌러 반죽을 부어요', fill: '손님이 원하는 속을 자판에서 골라요', flip: '노릇해요! 눌러서 뒤집어요', take: '다 익었어요! 눌러서 꺼내요', bag: '붕어빵을 눌러 봉투에 담아요', give: '손님을 눌러서 건네줘요', unbag: '봉투를 누르면 다시 꺼내요', trash: '탄 것은 눌러서 버려요' };
-function press(a, v) { if (G.scr !== 'play' || G.pause || G.count > 0 || !B || B.over) return; if (a === 'mold') B.tapMold(v); else if (a === 'fill') B.tapFill(v); else if (a === 'tray') B.tapTray(v); else if (a === 'bag') B.tapBag(); else if (a === 'guest') B.tapGuest(v); }
+const TIP = { pour: '빈 틀을 눌러 반죽을 부어요', fill: '손님이 원하는 속을 자판에서 골라요', flip: '노릇해요! 눌러서 뒤집어요', take: '다 익었어요! 눌러서 꺼내요', give: '손님을 누르면 붕어빵을 줘요', trash: '탄 것은 눌러서 버려요' };
+function press(a, v) { if (G.scr !== 'play' || G.pause || G.count > 0 || !B || B.over) return; if (a === 'mold') B.tapMold(v); else if (a === 'fill') B.tapFill(v); else if (a === 'tray') { const q = B.tray[v]; pick = q && q !== pick ? q : null; if (q) sfx('pick'); } else if (a === 'guest') giveTo(v, pick); }
+function giveTo(i, q) { const k = q ? B.tray.indexOf(q) : -1; pick = null; if (k < 0) B.give(i); else B.give(i, k); }
 
+const TICK = ['.........x', '........xx', '.......xx.', 'x.....xx..', 'xx...xx...', '.xx.xx....', '..xxx.....', '...x......'];
+function tick(x, y) { TICK.forEach((r, j) => [...r].forEach((k, q) => { if (k === 'x') box(x + q, y + j, 1, 1, '#ffffff'); })); }
 function play() {
   const b = B, tip = !D && S.day === 1 && b.served < 3 && !b.over ? E.advise(b) : null;
   const mark = (x, y, w, h) => { c.lineWidth = 4; c.strokeStyle = INK; c.strokeRect(x + 2, y + 2, w - 4, h - 4); c.lineWidth = 2; c.strokeStyle = '#ffe040'; c.strokeRect(x + 2, y + 2, w - 4, h - 4); };
   // 길과 손님
   c.drawImage(A.street(), 0, 8, 240, 104, 0, 32, 240, 104); flakes(32, 100);
+  // 끌고 있거나 눌러서 고른 붕어빵이 있으면 그것을 원하는 손님을, 없으면 다 줄 수 있는 손님을 표시한다
+  if (pick && !b.tray.includes(pick)) pick = null; if (hold && !b.tray.includes(hold.q)) hold = null;
+  const drag = hold && hold.moved ? hold : null, sel = drag ? drag.q : pick, wants = g => g && !g.out && (sel ? E.left(g).includes(sel.f) : E.ready(b, g)), over = drag && drag.y < 136 ? Math.min(2, drag.x / 80 | 0) : -1, lit = new Set();
+  if (!sel) b.guests.forEach(g => { if (wants(g)) E.match(b, g).forEach(k => lit.add(k)); });
   b.guests.forEach((g, i) => {
     const x = i * 80 + 16; if (g) {
       const f = g.p / g.max, eat = g.out === 'joy' && g.outT > (g.score ? 1.8 : .45), mood = g.out ? (eat ? 'joy' : g.out) : f > .55 ? 'ok' : f > .25 ? 'wait' : 'mad';
       pops[i] = Math.max(0, (pops[i] || 0) - 1 / 60); const sh = pops[i] > 0 ? ((G.t * 30 | 0) % 2 ? 2 : -2) : 0, away = g.out && !eat && !(g.known && g.outT > .5) ? Math.round((g.known ? .5 - g.outT : .45 - Math.min(.45, g.outT)) * 120) : 0;
-      c.save(); c.beginPath(); c.rect(0, 32, 240, 104); c.clip(); img(A.guest(g.look, mood), x + sh, 71 + away + (mood === 'ok' && !calm ? (G.t * 2 + i | 0) % 2 : 0)); if (eat) img(A.mini(true), x + 9, 100 - ((G.t * 8 | 0) % 2)); if (g.known && g.outT > .5) { box(x + 1, 56, 46, 11, INK); stars(b.review.stars, x + 2, 58); } c.restore();
-      if (!g.out) { const w = g.want.length * 15 + 5, bx = Math.round(i * 80 + 40 - w / 2); box(bx, 41, w, 24, INK); box(bx + 1, 42, w - 2, 22, '#ffffff'); box(bx + w / 2 - 2 | 0, 65, 5, 1, INK); box(bx + w / 2 - 1 | 0, 64, 3, 3, '#ffffff'); g.want.forEach((k, j) => img(A.icon(k), bx + 3 + j * 15, 43)); box(bx + 3, 59, w - 6, 3, '#d0c8c0'); box(bx + 3, 59, Math.max(1, Math.round((w - 6) * f)), 3, f > .55 ? '#38945c' : f > .25 ? '#f0a000' : '#e02818'); }
+      c.save(); c.beginPath(); c.rect(0, 32, 240, 104); c.clip(); img(A.guest(g.look, mood), x + sh, 71 + away + (mood === 'ok' && !calm ? (G.t * 2 + i | 0) % 2 : 0)); if (eat && g.outT < (g.score ? 2.8 : 1.2) - FLY) img(A.mini(true), x + 9, 100 - ((G.t * 8 | 0) % 2)); if (g.known && g.outT > .5) { box(x + 1, 56, 46, 11, INK); stars(b.review.stars, x + 2, 58); } c.restore();
+      if (!g.out) { const w = g.want.length * 15 + 5, bx = Math.round(i * 80 + 40 - w / 2); box(bx, 41, w, 24, INK); box(bx + 1, 42, w - 2, 22, '#ffffff'); box(bx + w / 2 - 2 | 0, 65, 5, 1, INK); box(bx + w / 2 - 1 | 0, 64, 3, 3, '#ffffff'); const got = g.got.map(q => q.f); g.want.forEach((k, j) => { const ix = bx + 3 + j * 15, h = got.indexOf(k); if (h >= 0) { got.splice(h, 1); box(ix, 43, 14, 14, '#38945c'); tick(ix + 2, 46); } else img(A.icon(k), ix, 43); }); box(bx + 3, 59, w - 6, 3, '#d0c8c0'); box(bx + 3, 59, Math.max(1, Math.round((w - 6) * f)), 3, f > .55 ? '#38945c' : f > .25 ? '#f0a000' : '#e02818'); }
     }
-    if (tip && tip.a === 'guest' && tip.i === i) mark(i * 80 + 1, 40, 78, 95); zone('guest' + i, i * 80, 34, 80, 101, () => press('guest', i));
+    if (wants(g)) { mark(i * 80 + 1, 39, 78, 96); const bw = 40, bx = i * 80 + 20; box(bx, 117, bw, 17, INK); box(bx + 1, 118, bw - 2, 15, over === i ? '#ffffff' : '#ffe040'); text('주기', bx + bw / 2, 119, INK, 1); }
+    zone('guest' + i, i * 80, 34, 80, 101, () => press('guest', i));
   });
   const aw = A.COL[S.truck.awn]; for (let i = 0; i < 15; i++) { box(i * 16, 30, 16, 6, i % 2 ? '#ffffff' : aw); box(i * 16 + 1, 36, 14, 2, i % 2 ? '#ffffff' : aw); } box(0, 38, W, 1, 'rgba(62,42,48,.35)');
   // 위쪽 줄
   box(0, 0, W, 30, INK); const lf = Math.ceil(b.left); text(D ? '대결' : `${S.day}일째`, 4, 2, '#ffffff'); text(`${lf}초`, 78, 2, lf <= 10 ? '#ff8070' : '#ffe890', 2); if (!D) { text('평판', 92, 2, '#ffffff'); text(b.fame.toFixed(1), 120, 2, '#ffe890'); } text(won(b.money), 236, 2, '#ffe040', 2);
   if (D) rivals().slice(0, 3).forEach((r, i, a) => { const w = W / a.length; box(i * w + 2, 17, w - 4, 12, '#50405c'); text(r.name.slice(0, a.length > 2 ? 2 : 5), i * w + 5, 17, '#ffffff'); text(a.length > 2 ? Math.round(r.money / 1000) + '천' : won(r.money), i * w + w - 5, 17, '#ffe890', 2); });
   else { box(2, 16, 236, 13, '#50405c'); box(2, 16, Math.max(0, Math.min(236, Math.round(236 * b.net / G.goal))), 13, b.net >= G.goal ? '#2c7048' : '#a04818'); text(`남은 돈 ${won(b.net)}`, 6, 17, b.net < 0 ? '#ffb0a0' : '#ffffff'); text(b.net >= G.goal ? '목표 달성!' : `목표 ${won(G.goal)}`, 234, 17, '#ffffff', 2); }
-  // 진열대와 봉투
+  // 진열대
   const body = A.COL[S.truck.body]; box(0, 135, W, 37, INK); box(0, 136, W, 35, '#d89c58'); box(0, 136, W, 2, '#f0c080'); box(0, 169, W, 2, '#a86c34');
   // 구운 붕어빵은 체크무늬 종이에 겹쳐 쌓는다. 자리가 늘면 더 촘촘히 겹친다.
-  box(2, 138, 168, 31, '#c89048'); box(3, 139, 166, 29, '#fff0b8'); for (let i = 0; i < 21; i++) box(3 + i * 8, 139, 4, 29, 'rgba(255,196,64,.35)'); for (let i = 0; i < 4; i++) box(3, 139 + i * 8, 166, 4, 'rgba(255,196,64,.35)');
-  const n = b.o.tray, cw = Math.floor(162 / n);
-  b.tray.forEach((q, i) => { img(A.mini(q.good), 3 + i * cw, 138); img(A.icon(q.f), 4 + i * cw + (cw > 20 ? 5 : 1), 155); });
-  for (let i = 0; i < n; i++) { const x = 3 + i * cw; if (tip && tip.a === 'tray' && tip.i === i) mark(x, 137, Math.max(cw, 26), 33); zone('tray' + i, x, 136, cw, 35, () => press('tray', i)); }
-  box(172, 137, 66, 33, INK); box(173, 138, 64, 31, '#fff4d8'); for (let i = 0; i < 8; i++) box(173 + i * 8, 138, 8, 4, i % 2 ? '#ffffff' : '#e04830'); if (!b.bag.length) text('봉투', 205, 148, '#a08868', 1); b.bag.forEach((q, i) => img(A.icon(q.f), 176 + i * 15, 148)); if (tip && tip.a === 'bag') mark(172, 137, 66, 33); zone('bag', 170, 136, 70, 35, () => press('bag'));
+  box(2, 138, 236, 31, '#c89048'); box(3, 139, 234, 29, '#fff0b8'); for (let i = 0; i < 30; i++) box(3 + i * 8, 139, 4, 29, 'rgba(255,196,64,.35)'); for (let i = 0; i < 4; i++) box(3, 139 + i * 8, 234, 4, 'rgba(255,196,64,.35)');
+  const n = b.o.tray, cw = slotW(n), mw0 = A.mini(true).width;
+  b.tray.forEach((q, i) => {
+    const x = 3 + i * cw, fx0 = x + Math.max(0, (cw - mw0) >> 1), up = q === pick ? 4 : 0; if (drag && q === drag.q) return;
+    if (lit.has(i) || q === pick) { box(x, 138, cw - 1, 31, INK); box(x + 1, 139, cw - 3, 29, '#ffe040'); }
+    img(A.mini(q.good), fx0, 138 - up); img(A.icon(q.f), x + ((cw - 14) >> 1), 155 - up);
+  });
+  if (!b.tray.length) text('다 구운 붕어빵이 여기 놓여요', 120, 147, '#a08050', 1);
+  for (let i = 0; i < n; i++) zone('tray' + i, 3 + i * cw, 136, cw, 35, () => press('tray', i));
   // 틀
   box(0, 172, W, 116, '#4a4048'); const m = b.molds.length, mc = m > 6 ? 4 : 3, mw = Math.floor(238 / mc), fw = mc * mw - 2; box(2, 174, fw, 112, '#f07818'); box(2, 229, fw, 2, '#ffc040');
   for (let i = m; i < mc * 2; i++) { const x = 2 + i % mc * mw, y = 174 + (i / mc | 0) * 57; box(x, y, mw - 2, 55, '#3a343e'); box(x + 1, y + 1, mw - 4, 53, '#4a4048'); text('빈자리', x + mw / 2 - 1, y + 20, '#8c8290', 1); }
@@ -176,10 +191,11 @@ function play() {
   });
   if (b.smoke > 0) { for (let i = 0; i < 40; i++) { const x = (i * 53 + (calm ? 0 : G.t * 14)) % 270 - 20, y = 174 + i * 29 % 104; box(x, y, 34, 18, i % 3 ? '#b8b0bc' : '#d8d4dc'); box(x + 4, y - 4, 24, 26, i % 3 ? '#b8b0bc' : '#d8d4dc'); } c.fillStyle = '#302834'; c.fillRect(0, 288, W, 32); text('연기 때문에 안 보여요!', 120, 224, '#ffffff', 1, { line: INK }); }
   if (b.wind > 0) { c.globalAlpha = .55; box(0, 172, W, 116, '#90d0f8'); c.globalAlpha = 1; text('불이 꺼졌어요!', 120, 224, '#ffffff', 1, { line: INK }); }
-  fx = fx.filter(f => (f.t -= 1 / 60) > 0); for (const f of fx) if (f.cat) img(A.cat(), 250 - f.t * 140, 148); else text(f.s, f.x, f.y - (1.1 - f.t) * 18 | 0, f.c, 1, { line: INK });
+  fx = fx.filter(f => (f.t -= 1 / 60) > 0); for (const f of fx) if (f.q) { const u = Math.min(1, Math.max(0, 1 - f.t / FLY)), x = f.x + (f.to - f.x) * u, y = f.y + (106 - f.y) * u - Math.sin(u * Math.PI) * 14; img(A.mini(f.q.good), x - mw0 / 2, y - 15); img(A.icon(f.q.f), x - 7, y + 2); } else if (f.cat) img(A.cat(), 250 - f.t * 140, 148); else text(f.s, f.x, f.y - (1.1 - f.t) * 18 | 0, f.c, 1, { line: INK });
+  if (drag) { img(A.mini(drag.q.good), drag.x - mw0 / 2, drag.y - 30); img(A.icon(drag.q.f), drag.x - 7, drag.y - 13); }
   // 아래 알림줄
   if (G.rv && G.rv.t > 0) { G.rv.t -= 1 / 60; const r = G.rv; box(0, 288, W, 32, INK); box(1, 289, W - 2, 30, '#c03018'); box(3, 290, 34, 28, '#fff8e0'); c.drawImage(A.guest(r.look, r.stars >= 3 ? 'joy' : 'mad'), 7, 12, 34, 28, 3, 290, 34, 28); text('암행 평가단이었어요!', 42, 290, '#ffffff'); box(190, 291, 48, 11, INK); stars(r.stars, 192, 293); text(`맛${r.taste}/2 속도${r.speed}/1 주문${r.right}/1`, 42, 304, '#ffe890'); text(`평판${r.to.toFixed(1)}`, 236, 304, '#ffffff', 2); }
-  else bar(G.msgT > 0 ? G.msg : tip ? TIP[tip.why] : D ? '손님 3명 연속 성공하면 방해!' : '주문대로 담아 주세요', 288, 32);
+  else bar(G.msgT > 0 ? G.msg : tip ? TIP[tip.why] : D ? '손님 3명 연속 성공하면 방해!' : sel ? '노란 테두리 손님에게 주세요' : lit.size ? '"주기"가 뜬 손님을 눌러요' : '주문대로 구워 주세요', 288, 32);
   if (G.count > 0) { c.fillStyle = 'rgba(20,14,26,.55)'; c.fillRect(0, 30, W, 258); const k = Math.ceil(G.count - .4); text(k > 0 ? k : '시작!', 120, 130, '#ffe040', 1, { k: 4, line: INK }); if (k !== G.cn) { G.cn = k; sfx(k > 0 ? 'tick' : 'go'); } }
   if (G.pause || G.quit) { Z = []; win(30, 104, 180, 104); text(D ? '그만할까요?' : '잠깐 멈췄어요', 120, 122, INK, 1); btn('res', 44, 144, 152, 26, '계속하기', () => { G.pause = G.quit = false; keys(); }, { f: '#f8b830' }); btn('stop', 44, 174, 152, 26, '첫 화면으로', quit); }
 }
@@ -277,7 +293,23 @@ function hitKey(k) { initAudio(); if (k[0] === 'f') press('fill', E.KEYS[+k[1]])
 $('keys').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); hitKey(b.dataset.k); } });
 $('keys').addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail === 0) hitKey(b.dataset.k); });
 // 화면을 직접 눌러도 된다. 여러 손가락도 됨.
-cv.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); focus = ''; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height; for (let i = Z.length - 1; i >= 0; i--) { const z = Z[i]; if (!z.off && x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) { if (G.scr !== 'play') sfx('key'); z.fn(); break; } } });
+const at = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); initAudio(); focus = ''; const { x, y } = at(e);
+  for (let i = Z.length - 1; i >= 0; i--) {
+    const z = Z[i]; if (z.off || x < z.x || x >= z.x + z.w || y < z.y || y >= z.y + z.h) continue;
+    // 진열대의 붕어빵은 끌 수도 있어서, 손을 뗄 때 눌렀는지 끌었는지 정한다
+    if (z.id.startsWith('tray')) { const q = B && !B.over && G.count <= 0 && B.tray[+z.id.slice(4)]; if (q && !hold) { hold = { id: e.pointerId, q, x, y, x0: x, y0: y, moved: false }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} } break; }
+    if (G.scr !== 'play') sfx('key'); z.fn(); break;
+  }
+});
+cv.addEventListener('pointermove', e => { if (!hold || hold.id !== e.pointerId) return; Object.assign(hold, at(e)); if (!hold.moved && Math.hypot(hold.x - hold.x0, hold.y - hold.y0) > 6) { hold.moved = true; pick = null; sfx('pick'); } });
+cv.addEventListener('pointerup', e => {
+  if (!hold || hold.id !== e.pointerId) return; const h = hold, k = B && G.scr === 'play' && !G.pause ? B.tray.indexOf(h.q) : -1;
+  if (k >= 0) { if (!h.moved) press('tray', k); else if (h.y < 136) giveTo(Math.max(0, Math.min(2, h.x / 80 | 0)), h.q); }
+  hold = null;
+});
+cv.addEventListener('pointercancel', e => { if (hold && hold.id === e.pointerId) hold = null; });
 addEventListener('pointerup', initAudio);
 addEventListener('keydown', e => { if (!$('ask').hidden || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key; if (G.scr === 'code' && /^\d$/.test(k)) digit(k); else if (G.scr === 'code' && k === 'Backspace') digit('x'); else if (G.scr === 'play' && /^[1-4]$/.test(k)) hitKey('f' + (k - 1)); else if (k === 'ArrowRight' || k === 'ArrowDown') move(1); else if (k === 'ArrowLeft' || k === 'ArrowUp') move(-1); else if ((k === 'Enter' || k === ' ') && document.activeElement.tagName !== 'BUTTON') { initAudio(); ok(); } else if (k === 'Escape') menuKey(); else return; e.preventDefault(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.scr === 'play' && B && !B.over && !(D && D.mode === 'net')) G.pause = true; });

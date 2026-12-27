@@ -57,6 +57,21 @@
     };
   }
 
+  // 손님이 아직 못 받은 것
+  function left(g) {
+    const r = g.want.slice(); g.got.forEach(q => r.splice(r.indexOf(q.f), 1)); return r;
+  }
+  // 진열대에서 그 손님에게 줄 수 있는 자리들. 잘 구운 것부터 고른다.
+  function match(b, g) {
+    const used = [];
+    for (const f of left(g)) {
+      const can = b.tray.map((q, k) => k).filter(k => b.tray[k].f === f && !used.includes(k));
+      if (can.length) used.push(can.find(k => b.tray[k].good) ?? can[0]);
+    }
+    return used;
+  }
+  const ready = (b, g) => !!g && !g.out && match(b, g).length === left(g).length;
+
   class Board {
     constructor(o, emit) {
       this.o = o; this.emit = emit || (() => {});
@@ -66,7 +81,7 @@
       this.combo = 0; this.bestCombo = 0; this.charge = 0; this.attacks = 0;
       this.smoke = 0; this.wind = 0;
       this.molds = Array.from({ length: o.molds }, () => ({ s: 'empty' }));
-      this.tray = []; this.bag = []; this.guests = [null, null, null];
+      this.tray = []; this.guests = [null, null, null];
       this.rep = o.rep || 3; this.bonus = o.bonus || 0; this.review = null;
       this.critic = 2 + Math.floor(this.rng() * 3); // 몇 번째 손님이 암행 평가단인지
       this.next = 0.4; this.id = 0; this.over = false;
@@ -122,9 +137,9 @@
       const r = this.rng, n = this.o.sizes[Math.floor(r() * this.o.sizes.length)];
       const want = Array.from({ length: n }, () => KEYS[Math.floor(r() * 4)]).sort((a, b) => KEYS.indexOf(a) - KEYS.indexOf(b));
       const max = this.o.patience * (1 + 0.25 * (n - 1));
-      return { id: ++this.id, want, p: max, max, look: Math.floor(r() * 1e6) };
+      return { id: ++this.id, want, got: [], p: max, max, look: Math.floor(r() * 1e6) };
     }
-    leave(g, how) { g.out = how; g.outT = g.score ? 2.8 : 0.9; }
+    leave(g, how) { g.out = how; g.outT = g.score ? 2.8 : how === 'joy' ? 1.2 : 0.9; }
     // 암행 평가: 맛 0~2, 빠르기 0~1, 주문대로 0~1, 기본 1. 별 1~5개.
     reveal(g, i) {
       const s = g.score, stars = 1 + s.taste + s.speed + s.right, from = this.fame; g.score = null; g.known = true;
@@ -143,7 +158,7 @@
       if (st === 'cook') return this.no('wait', { i });
       if (st === 'burnt') { this.molds[i] = { s: 'empty' }; this.emit('trash', { i }); return true; }
       if (m.side === 1) { m.side = 2; m.h = 0; m.good = st === 'gold'; this.emit('flip', { i }); return true; }
-      if (this.tray.length + this.bag.length >= this.o.tray) return this.no('full', { i });
+      if (this.tray.length >= this.o.tray) return this.no('full', { i });
       this.tray.push({ f: m.f, good: m.good && st === 'gold' });
       this.molds[i] = { s: 'empty' }; this.emit('take', { i }); return true;
     }
@@ -153,35 +168,38 @@
       if (i < 0) return this.no('batter');
       this.molds[i] = { s: 'cook', f, side: 1, h: 0 }; this.stuff += FILLS[f].cost; this.emit('fill', { i, f }); return true;
     }
-    tapTray(i) {
-      if (this.over || !this.tray[i]) return false;
-      if (this.bag.length >= 4) return this.no('bag');
-      this.bag.push(this.tray.splice(i, 1)[0]); this.emit('bag', {}); return true;
-    }
-    tapBag() {
-      if (this.over || !this.bag.length) return false;
-      this.tray.push(this.bag.pop()); this.emit('bag', {}); return true;
-    }
-    tapGuest(i) {
+    // 손님에게 준다. k가 있으면 그 붕어빵 하나, 없으면 진열대에서 주문에 맞는 것을 모두.
+    // 주문한 것을 다 받아야 돈을 낸다. 주문에 없는 것을 주면 받지 않고 화를 낸다.
+    give(i, k) {
       const g = this.guests[i]; if (this.over || !g || g.out) return false;
-      if (!this.bag.length) return this.no('emptybag', { i });
-      const key = a => a.slice().sort().join();
-      if (key(this.bag.map(b => b.f)) !== key(g.want)) {
-        g.p -= g.max * 0.2; g.miss = true; this.wrong++; this.combo = 0; this.charge = 0;
-        this.emit('wrong', { i }); return false;
+      if (k !== undefined) {
+        const q = this.tray[k]; if (!q) return false;
+        if (!left(g).includes(q.f)) {
+          g.p -= g.max * 0.2; g.miss = true; this.wrong++; this.combo = 0; this.charge = 0;
+          this.emit('wrong', { i }); return false;
+        }
       }
+      const from = k !== undefined ? [k] : match(this, g);
+      if (!from.length) return this.no('none', { i });
+      const gave = from.map(x => this.tray[x]);
+      this.tray = this.tray.filter((_, x) => !from.includes(x)); g.got.push(...gave);
+      this.emit('give', { i, from, gave });
+      if (!left(g).length) this.sell(g, i);
+      return true;
+    }
+    sell(g, i) {
       let up = 0, pay = 0;
-      for (const b of this.bag) pay += FILLS[b.f].price;
+      for (const b of g.got) pay += FILLS[b.f].price;
       this.combo++; this.bestCombo = Math.max(this.bestCombo, this.combo);
       this.charge = Math.min(3, this.charge + 1);
       {
-        const good = this.bag.filter(b => b.good).length / this.bag.length, p = g.p / g.max;
+        const good = g.got.filter(b => b.good).length / g.got.length, p = g.p / g.max;
         const s = { taste: Math.round(good * 4) / 2, speed: p > 0.5 ? 1 : p > 0.25 ? 0.5 : 0, right: g.miss ? 0 : 1 };
         // 보통 손님도 굽기, 빠르기, 주문이 좋으면 평판을 조금 올린다
         if (g.id === this.critic) g.score = s; else up = this.addRep((s.taste + s.speed + s.right - 2) * 0.02);
       }
-      this.money += pay; this.stuff += BAG; this.served++; this.bag = [];
-      this.leave(g, 'joy'); this.emit('sold', { i, pay, up }); return true;
+      this.money += pay; this.stuff += BAG; this.served++;
+      this.leave(g, 'joy'); this.emit('sold', { i, pay, up });
     }
     // 대결: 손님 3명을 잇달아 만족시키면 방해 한 번
     attack() {
@@ -191,7 +209,7 @@
     hit(kind) {
       if (kind === 'smoke') this.smoke = 5;
       if (kind === 'wind') this.wind = 5;
-      if (kind === 'cat') (this.tray.length ? this.tray : this.bag).pop();
+      if (kind === 'cat') this.tray.pop();
       this.emit('hit', { kind });
     }
   }
@@ -201,25 +219,18 @@
     const guests = b.guests.map((g, i) => ({ g, i })).filter(x => x.g && !x.g.out).sort((x, y) => x.g.p - y.g.p);
     const at = b.molds.map((m, i) => ({ m, i, st: b.stage(m) }));
     const hot = at.filter(x => x.st === 'gold' || x.st === 'dark').sort((x, y) => y.m.h - x.m.h);
-    const room = b.tray.length + b.bag.length < b.o.tray;
-    const has = b.bag.map(x => x.f);
-    const sub = (small, big) => { const c = big.slice(); return small.every(f => { const k = c.indexOf(f); if (k < 0) return false; c.splice(k, 1); return true; }); };
+    const room = b.tray.length < b.o.tray;
     if (b.smoke <= 0) {
       const urgent = hot.find(x => x.m.side === 1 || room);
       if (urgent) return { a: 'mold', i: urgent.i, why: urgent.m.side === 1 ? 'flip' : 'take' };
     }
-    for (const { g, i } of guests) if (has.length === g.want.length && sub(has, g.want)) return { a: 'guest', i, why: 'give' };
-    for (const { g } of guests) {
-      if (!sub(has, g.want) || !sub(g.want, has.concat(b.tray.map(x => x.f)))) continue;
-      const rest = g.want.slice(); has.forEach(f => rest.splice(rest.indexOf(f), 1));
-      return { a: 'tray', i: b.tray.findIndex(x => x.f === rest[0]), why: 'bag' };
-    }
-    if (has.length && !guests.some(({ g }) => sub(has, g.want))) return { a: 'bag', i: 0, why: 'unbag' };
+    for (const { g, i } of guests) if (ready(b, g)) return { a: 'guest', i, why: 'give' };
+    if (!room) for (const { g, i } of guests) if (match(b, g).length) return { a: 'guest', i, why: 'give' };
     if (b.smoke > 0) return null;
     const burnt = at.find(x => x.st === 'burnt'); if (burnt) return { a: 'mold', i: burnt.i, why: 'trash' };
-    const have = has.concat(b.tray.map(x => x.f), b.molds.filter(m => m.s === 'cook').map(m => m.f));
+    const have = b.tray.map(x => x.f).concat(b.molds.filter(m => m.s === 'cook').map(m => m.f));
     const need = [];
-    guests.forEach(({ g }) => g.want.forEach(f => { const k = have.indexOf(f); if (k >= 0) have.splice(k, 1); else need.push(f); }));
+    guests.forEach(({ g }) => left(g).forEach(f => { const k = have.indexOf(f); if (k >= 0) have.splice(k, 1); else need.push(f); }));
     if (need.length) {
       if (at.some(x => x.st === 'batter')) return { a: 'fill', i: need[0], why: 'fill' };
       const e = at.find(x => x.st === 'empty'); if (e) return { a: 'mold', i: e.i, why: 'pour' };
@@ -227,9 +238,9 @@
     return null;
   }
   function act(b, x) {
-    return x.a === 'mold' ? b.tapMold(x.i) : x.a === 'fill' ? b.tapFill(x.i) : x.a === 'tray' ? b.tapTray(x.i) : x.a === 'bag' ? b.tapBag() : b.tapGuest(x.i);
+    return x.a === 'mold' ? b.tapMold(x.i) : x.a === 'fill' ? b.tapFill(x.i) : b.give(x.i);
   }
 
-  const api = { FILLS, KEYS, COOK, UPGRADES, goalOf, crowd, artBonus, dayOpts, duelOpts, Board, advise, act };
+  const api = { FILLS, KEYS, COOK, UPGRADES, goalOf, crowd, artBonus, dayOpts, duelOpts, Board, left, match, ready, advise, act };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);
